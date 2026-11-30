@@ -1,0 +1,13 @@
+// Hand-written replacement for the CMake-generated Config.h (GeographicLib 2.7).
+// Built as part of the GeoMgrs Unreal module, static, double precision.
+#define GEOGRAPHICLIB_VERSION_STRING "2.7"
+#define GEOGRAPHICLIB_VERSION_MAJOR 2
+#define GEOGRAPHICLIB_VERSION_MINOR 7
+#define GEOGRAPHICLIB_VERSION_PATCH 0
+#define GEOGRAPHICLIB_DATA ""
+#define GEOGRAPHICLIB_HAVE_LONG_DOUBLE 1
+#define GEOGRAPHICLIB_WORDS_BIGENDIAN 0
+#define GEOGRAPHICLIB_PRECISION 2
+#if !defined(GEOGRAPHICLIB_SHARED_LIB)
+#define GEOGRAPHICLIB_SHARED_LIB 0
+#endif

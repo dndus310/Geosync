@@ -1,0 +1,15 @@
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+.vs/
+*.sln
+*.VC.db
+_downloads/
+
+# Cesium for Unreal v2.31.0 is a 1.4 GB third-party plugin: restore it from
+# CesiumForUnreal-57-v2.31.0.zip (GitHub release) into Plugins/ instead of committing it.
+Plugins/CesiumForUnreal/
+
+# Cesium tile request cache written at runtime
+cesium-request-cache.sqlite*

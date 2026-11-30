@@ -1,0 +1,39 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/GameModeBase.h"
+#include "GeoMgrs.h"
+#include "GeoWorldGameMode.generated.h"
+
+/**
+ * World map: spawns everyone on a grid around the PlayerStart, and computes each player's MGRS fix
+ * on the server (the only place MGRS is computed), replicating it through AGeoPlayerState.
+ */
+UCLASS()
+class GEOSYNC50_API AGeoWorldGameMode : public AGameModeBase
+{
+	GENERATED_BODY()
+
+public:
+	AGeoWorldGameMode();
+
+	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual APawn* SpawnDefaultPawnFor_Implementation(AController* NewPlayer, AActor* StartSpot) override;
+
+	const FGeoFrame& GetFrame() const { return Frame; }
+
+	/** Ground position (cm) for an MGRS reference, by tracing down onto the collision. Server only. */
+	bool MgrsToGround(const FString& Mgrs, FVector& OutGroundCm, FString& OutError) const;
+
+private:
+	void UpdateFixes();
+	void AppendLog();
+
+	FGeoFrame Frame;
+	int32 SpawnCount = 0;
+	FString LogPath;
+	FTimerHandle UpdateTimer;
+	FTimerHandle LogTimer;
+};
