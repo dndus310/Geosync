@@ -18,7 +18,7 @@ PROJECT_DIR = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_di
 
 def region_origin():
     cfg = configparser.ConfigParser(strict=False, interpolation=None)
-    cfg.read(os.path.join(PROJECT_DIR, "Config", "DefaultGame.ini"), encoding="utf-8")
+    cfg.read(os.path.join(PROJECT_DIR, "Config", "DefaultGame.ini"), encoding="utf-8-sig")
     sec = cfg["/Script/GeoSync50.GeoSyncSettings"]
     return float(sec["OriginLatitude"]), float(sec["OriginLongitude"]), float(sec["OriginHeight"])
 

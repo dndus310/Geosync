@@ -32,11 +32,18 @@ public:
 	double RegionHalfSizeM = 5000.0;
 
 	/**
-	 * Geoid undulation N (m) used for elevation (H = h - N). Placeholder until the KNGeoid24
-	 * grid is in place; 0 means elevations are ellipsoidal heights.
+	 * Geoid undulation N (m) used for elevation (H = h - N), the region mean written by
+	 * Tools/terrain/bake_terrain.py --set-origin-height. 0 means elevations are ellipsoidal heights.
 	 */
 	UPROPERTY(Config, EditAnywhere, Category = "Region")
 	double GeoidUndulationM = 0.0;
+
+	/**
+	 * 3D Tiles terrain clients load (Tools/terrain/serve_tiles.py). Command line override: -geotiles=<url>.
+	 * The dedicated server and clients without rendering never load tiles; they collide with the Landscape.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Region")
+	FString TerrainTilesetUrl = TEXT("http://127.0.0.1:8080/tileset.json");
 
 	/** Players needed (all ready) before the lobby travels to the world map. URL option: ?StartPlayers= */
 	UPROPERTY(Config, EditAnywhere, Category = "Lobby")

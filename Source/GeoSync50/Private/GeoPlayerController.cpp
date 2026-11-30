@@ -21,6 +21,8 @@ void AGeoPlayerController::BeginPlay()
 	if (IsLocalController())
 	{
 		bBot = FParse::Param(FCommandLine::Get(), TEXT("geobot"));
+		FParse::Value(FCommandLine::Get(), TEXT("-geogo="), BotGoMgrs);
+		FParse::Value(FCommandLine::Get(), TEXT("-geoshot="), BotShotDelay);
 		BotRandom.Initialize(static_cast<int32>(FPlatformProcess::GetCurrentProcessId()));
 	}
 }
@@ -44,6 +46,25 @@ void AGeoPlayerController::TickBot(float DeltaSeconds)
 	APawn* MyPawn = GetPawn();
 	if (!MyPawn)
 	{
+		return;
+	}
+	const float Before = BotPawnSeconds;
+	BotPawnSeconds += DeltaSeconds;
+	if (!BotGoMgrs.IsEmpty() && Before < 3.f && BotPawnSeconds >= 3.f)
+	{
+		GeoGo(BotGoMgrs);
+	}
+	if (BotShotDelay >= 0.f)
+	{
+		// Four views from where the character stands, 2 s apart, 4 degrees below the horizon.
+		const float Due = BotShotDelay + 2.f * BotShotsTaken;
+		if (BotShotsTaken < 4 && BotPawnSeconds >= Due)
+		{
+			SetControlRotation(FRotator(-4.0, -90.0 + 90.0 * BotShotsTaken, 0.0));
+			ConsoleCommand(TEXT("HighResShot 1600x900"));
+			UE_LOG(LogGeoSync, Display, TEXT("Bot: screenshot %d at %s, yaw %.0f"), BotShotsTaken, *MyPawn->GetActorLocation().ToString(), -90.0 + 90.0 * BotShotsTaken);
+			++BotShotsTaken;
+		}
 		return;
 	}
 	BotTurnIn -= DeltaSeconds;

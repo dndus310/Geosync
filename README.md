@@ -8,9 +8,11 @@
 | --- | --- |
 | `Source/GeoMgrs` | 좌표 변환 모듈. 언리얼 좌표(Cesium과 같은 축: X 동, Y 남, Z 위, cm) ↔ WGS84, UTM, MGRS. GeographicLib 2.7(MIT)을 `ThirdParty`에 넣어 함께 빌드합니다. 서버는 Cesium 없이 이 모듈만으로 MGRS를 계산합니다. |
 | `Source/GeoMgrs/Public/GeoMgrsFix.h` | 복제용 MGRS 구조체. 정수 100비트(약 13바이트)로 보내고, 문자열은 각 클라이언트가 같은 정수로 만듭니다. |
-| `Source/GeoSync50` | 게임 모듈. 로비(`AGeoLobbyGameMode`), 세계 맵(`AGeoWorldGameMode`), `AGeoPlayerState`(준비 여부, MGRS), `AGeoPlayerController`(콘솔 명령, 테스트 봇), `AGeoCharacter`. |
-| `Config/DefaultGame.ini` | 최대 인원 50(엔진 기본 16), 지역 원점(임시: 서울시청 37.5665, 126.9780), 시작 인원, MGRS 갱신 5 Hz. |
-| `Content/Maps` | `L_Lobby`, `L_Transition`, `L_World`(10 km 임시 바닥, CesiumGeoreference). `Tools/create_maps.py`로 다시 만들 수 있습니다. |
+| `Source/GeoSync50` | 게임 모듈. 로비(`AGeoLobbyGameMode`), 세계 맵(`AGeoWorldGameMode`), `AGeoPlayerState`(준비 여부, MGRS), `AGeoPlayerController`(콘솔 명령, 테스트 봇), `AGeoCharacter`, `UGeoTerrainSubsystem`(화면이 있는 클라이언트에만 Cesium 타일셋을 만듦). |
+| `Source/GeoSync50Editor` | 에디터 전용 모듈. 구운 하이트맵으로 충돌용 랜드스케이프를 만드는 `UGeoTerrainEditorLibrary`. 게임·서버 빌드에는 들어가지 않습니다. |
+| `Tools/terrain` | 지형 파이프라인(Python, `Tools/.venv`). 공개 데이터 받기, 굽기, 3D Tiles 만들기, 타일 서버, 검증. |
+| `Config/DefaultGame.ini` | 최대 인원 50(엔진 기본 16), 지역 원점(임시: 서울시청 37.5665, 126.9780, 지면 타원체고 52.01 m), 지오이드 높이 23.09 m, 타일 주소, 시작 인원, MGRS 갱신 5 Hz. |
+| `Content/Maps` | `L_Lobby`, `L_Transition`, `L_World`(숨긴 충돌용 랜드스케이프 `Terrain_Collision`, CesiumGeoreference). `Tools/create_maps.py`로 빈 맵을 만들고 `Tools/import_terrain.py`로 지형을 넣습니다. |
 | `Tools/` | 맵 생성, Cesium 좌표 교차 검증, MGRS 기준값 생성, 서버+봇 세션 실행·비교 스크립트. |
 | `Plugins/CesiumForUnreal` | Cesium for Unreal v2.31.0(UE 5.7용). 1.4 GB라 저장소에 넣지 않습니다. GitHub 릴리스의 `CesiumForUnreal-57-v2.31.0.zip`을 `Plugins/`에 풉니다. |
 
@@ -35,6 +37,10 @@
 
 URL 옵션: `?StartPlayers=N`(시작 인원), `?MaxPlayers=N`(최대 인원), `?LobbyTimeout=초`.
 
+클라이언트 명령줄: `-geotiles=<주소>`(타일 주소), `-geotileslog`(Cesium 타일 선택 통계). 테스트 봇용: `-geobot`, `-geomgrslog`, `-geogo=<MGRS>`, `-geoshot=<초>`.
+
+화면이 있는 클라이언트는 타일 서버(`Tools/terrain/serve_tiles.py`)가 떠 있어야 지형이 보입니다. 서버는 타일 없이 충돌 랜드스케이프만 씁니다.
+
 ## 검증
 
 ```powershell
@@ -42,13 +48,60 @@ URL 옵션: `?StartPlayers=N`(시작 인원), `?MaxPlayers=N`(최대 인원), `?
 & "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\GeoSync50.uproject" "-ExecCmds=Automation RunTests GeoSync50;Quit" -unattended -nullrhi
 # Cesium과 좌표 변환 일치 확인
 & "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\GeoSync50.uproject" -run=pythonscript "-script=$PWD\Tools\verify_cesium_frame.py" -unattended
-# 서버 + 봇 세션 (V-04 로비, V-05 MGRS 일관성)
-powershell -File Tools\run_session.ps1 -Bots 8 -MaxPlayers 8 -ExtraClients 1 -Seconds 90
+# 서버 + 봇 세션 (V-04 로비, V-05 MGRS 일관성, G-1~G-3 지형)
+# -ShotClient: 봇 1이 화면을 켜고 타일을 받아 -ShotGo 지점(남산)으로 GeoGo한 뒤 스크린샷 4장을 찍습니다.
+powershell -File Tools\run_session.ps1 -Bots 8 -MaxPlayers 8 -ExtraClients 1 -Seconds 90 -ShotClient -ShotGo 52SCG2228857923
 ```
+
+| 검사 | 내용 |
+| --- | --- |
+| T-1~T-4 (`verify_tiles.py`) | 타일 정점이 DEM+지오이드 면 위에 있는지, 굽기 격자와 같은지, 경계 영역이 부모 안에 있는지, ENU 계산이 pyproj와 같은지 |
+| `landscape_check.json` (`import_terrain.py`) | 랜드스케이프 충돌 높이와 굽기 결과(정점, 칸 안의 삼각형) |
+| Cesium 좌표 (`verify_cesium_frame.py`) | GeoMgrs와 Cesium 변환 차이. 원점이 타원체 위 52 m라서 Cesium Native의 위쪽 축이 2.6e-8 rad 기울어, 5 km에서 0.13 mm 차이가 납니다(허용 1 mm). |
+| G-1~G-3 (`check_session_ground.py`) | 봇의 발이 지면 위에 있는지(경사에 따른 허용 간격), 서버의 고도와 MGRS가 pyproj로 따로 계산한 값과 같은지 |
+
+## 지형 파이프라인
+
+서버와 모든 클라이언트는 같은 구운 지면 위에서 움직입니다. 서버와 화면 없는 봇은 랜드스케이프 충돌만 쓰고, 화면이 있는 클라이언트는 같은 정점으로 만든 3D Tiles를 Cesium으로 봅니다.
+
+```text
+DEM + 지오이드 -> bake_terrain.py -> 언리얼 좌표 격자(지구 곡률 포함) -+-> import_terrain.py -> L_World 충돌 랜드스케이프(숨김)
+                                                                    +-> make_tiles.py -> 3D Tiles -> serve_tiles.py -> 클라이언트(Cesium)
+```
+
+```powershell
+python -m venv Tools\.venv; Tools\.venv\Scripts\python.exe -m pip install rasterio==1.5.2 pyproj==3.8.0 numpy Pillow
+# 1. 공개 대체 자료(로그인 불필요): Copernicus DEM GLO-30, EGM2008 지오이드. 지역 구간만 읽습니다.
+Tools\.venv\Scripts\python.exe Tools\terrain\fetch_public.py
+# 2. 굽기. --set-origin-height는 원점의 지면 높이와 지역 평균 지오이드 높이를 DefaultGame.ini에 씁니다.
+Tools\.venv\Scripts\python.exe Tools\terrain\bake_terrain.py --set-origin-height
+# 3. 3D Tiles 만들기와 독립 검증(T-1~T-4)
+Tools\.venv\Scripts\python.exe Tools\terrain\make_tiles.py
+Tools\.venv\Scripts\python.exe Tools\terrain\verify_tiles.py
+# 4. 맵에 충돌 랜드스케이프 넣기(랜드스케이프와 굽기 결과를 600개 지점에서 비교)
+& "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\GeoSync50.uproject" -run=pythonscript "-script=$PWD\Tools\import_terrain.py" -unattended -AllowCommandletRendering
+# 5. 타일 서버(데디케이티드 서버 옆에서 실행. 클라이언트는 TerrainTilesetUrl이나 -geotiles=<주소>로 지정)
+python Tools\terrain\serve_tiles.py --port 8080
+```
+
+국토지리정보원 자료로 바꿀 때는 받은 파일을 그대로 넘깁니다. 좌표계는 GDAL이 읽어 변환합니다.
+
+```powershell
+Tools\.venv\Scripts\python.exe Tools\terrain\bake_terrain.py --dem <NGII_DEM.tif> --geoid <KNGeoid24_격자.tif> --quads 2016 --set-origin-height
+Tools\.venv\Scripts\python.exe Tools\terrain\make_tiles.py --ortho <NGII_정사영상.tif> --tex 512
+```
+
+- 격자: 기본 1008칸(약 9.9 m 간격, 1009×1009 정점)입니다. 5 m DEM에는 `--quads 2016`(약 5 m)을 씁니다.
+- 높이: DEM 값은 정표고(지오이드 기준)로 보고 지오이드 높이 N을 더해 타원체고로 바꿉니다. 서버가 MGRS와 함께 보내는 고도는 타원체고에서 지역 평균 N(`GeoidUndulationM`)을 뺀 값입니다.
+- 지금 자료는 Copernicus GLO-30입니다. 30 m 해상도의 표면 모델이라 건물·나무 윗면이 들어 있고, 텍스처는 높이로 만든 음영입니다. 출처 표기는 `Saved/Terrain/src/ATTRIBUTION.txt`에 있습니다.
+- 타일은 국내 서버에서만 제공합니다. 국토지리정보원 자료로 만든 타일은 해외 서비스(Cesium ion 등)에 올리지 않습니다.
+- 맵에는 타일셋을 두지 않습니다. 맵에 두면 서버와 봇도 맵을 읽는 순간 타일을 받기 시작하고, 한 PC의 여러 프로세스가 Cesium 요청 캐시(`cesium-request-cache.sqlite`)를 동시에 처음 만들 때 프로세스가 죽습니다.
+- 화면이 있는 클라이언트 창을 최소화하면 뷰포트가 0×0이 되어 Cesium이 타일을 고르지 않습니다.
+- 랜드스케이프는 격자 칸을 북서–남동 대각선으로 나눕니다. 타일도 같은 대각선으로 나눠, 보이는 면과 충돌 면이 같습니다.
 
 ## 아직 하지 않은 것
 
-- 실제 지형: 국토지리정보원 DEM·정사영상(국토정보플랫폼 로그인 필요)을 받아 3D Tiles와 충돌 하이트필드를 만드는 파이프라인. 지금 세계 맵은 10 km 평면 바닥입니다.
-- KNGeoid24 지오이드 적용(`GeoidUndulationM`은 0).
+- 국토지리정보원 DEM·정사영상·KNGeoid24(국토정보플랫폼 로그인 필요). 파이프라인은 준비되어 있고, 지금 지형은 공개 대체 자료(Copernicus GLO-30, EGM2008)로 만들었습니다.
+- 한 PC에서 화면 있는 클라이언트 여러 개를 캐시 파일 없이 동시에 띄우면 Cesium 요청 캐시 생성이 겹쳐 죽을 수 있습니다(Cesium 쪽 동작). 플레이어마다 PC가 다른 실제 환경에서는 해당하지 않습니다.
 - 소스 빌드 엔진에서 Linux 서버 타깃 빌드.
 - 50명 실측. 이 PC(32 GB)에서는 클라이언트 하나가 약 1.5 GB를 써서 봇 50개를 동시에 띄울 수 없습니다.

@@ -13,3 +13,5 @@ Plugins/CesiumForUnreal/
 
 # Cesium tile request cache written at runtime
 cesium-request-cache.sqlite*
+Tools/.venv/
+__pycache__/

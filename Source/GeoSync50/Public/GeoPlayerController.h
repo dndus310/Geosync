@@ -14,6 +14,9 @@
  *   GeoWhere            print your server-computed MGRS
  *
  * Started with -geobot, the client readies itself in the lobby and wanders on the world map.
+ * Test options for a bot: -geogo=<MGRS> runs GeoGo once 3 s after it has a character;
+ * -geoshot=<seconds> stops wandering and, that long after it has a character, takes four
+ * screenshots looking north, east, south and west, slightly down (Saved/Screenshots).
  */
 UCLASS()
 class GEOSYNC50_API AGeoPlayerController : public APlayerController
@@ -56,6 +59,10 @@ private:
 
 	bool bBot = false;
 	bool bBotReadySent = false;
+	FString BotGoMgrs;
+	float BotShotDelay = -1.f;
+	float BotPawnSeconds = 0.f;
+	int32 BotShotsTaken = 0;
 	float BotTurnIn = 0.f;
 	FVector BotDirection = FVector::ForwardVector;
 	FRandomStream BotRandom;

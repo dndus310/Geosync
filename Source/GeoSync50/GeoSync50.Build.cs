@@ -8,7 +8,7 @@ public class GeoSync50 : ModuleRules
 
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
-			"Core", "CoreUObject", "Engine", "InputCore", "NetCore", "DeveloperSettings", "GeoMgrs"
+			"Core", "CoreUObject", "Engine", "InputCore", "NetCore", "DeveloperSettings", "GeoMgrs", "CesiumRuntime"
 		});
 	}
 }

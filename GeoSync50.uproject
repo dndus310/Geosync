@@ -17,6 +17,15 @@
 				"Engine",
 				"GeoMgrs"
 			]
+		},
+		{
+			"Name": "GeoSync50Editor",
+			"Type": "Editor",
+			"LoadingPhase": "Default",
+			"AdditionalDependencies": [
+				"Engine",
+				"Landscape"
+			]
 		}
 	],
 	"Plugins": [

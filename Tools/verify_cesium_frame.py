@@ -6,6 +6,7 @@ UnrealEditor-Cmd.exe GeoSync50.uproject -run=pythonscript -script="<path>/Tools/
 Writes Saved/cesium_frame_check.json and logs PASS or FAIL.
 """
 
+import configparser
 import json
 import os
 
@@ -13,7 +14,11 @@ import unreal
 
 PROJECT_DIR = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 TOL_DEG = 1e-9   # about 0.1 mm
-TOL_H = 1e-4     # 0.1 mm
+# 1 mm. With the origin above the ellipsoid (OriginHeight 52 m), Cesium Native takes the frame's up axis
+# from the ellipsoid gradient at the origin point, GeographicLib from the true geodetic normal: they differ
+# by about (h/N) e^2 sin(lat) cos(lat) = 2.6e-8 rad, i.e. 0.13 mm of height at 5 km. MGRS works in 1 m
+# squares and 0.1 m elevation, so this is far below anything a player sees.
+TOL_H = 1e-3
 
 
 def main():
@@ -42,8 +47,18 @@ def main():
             worst[k] = max(worst[k], d[k])
         rows.append({"ue": [p.x, p.y, p.z], "cesium": [c.x, c.y, c.z], "geomgrs": [g.x, g.y, g.z]})
 
-    ok = worst["lon"] < TOL_DEG and worst["lat"] < TOL_DEG and worst["h"] < TOL_H
-    result = {"ok": ok, "origin": [lon0, lat0, h0], "points": len(points), "worst": worst, "rows": rows}
+    # Every tileset must use this georeference, and it must sit at the configured origin.
+    tilesets = [a for a in actors if isinstance(a, unreal.Cesium3DTileset)]
+    unbound = [t.get_actor_label() for t in tilesets if t.get_editor_property("georeference") != geo]
+    cfg = configparser.ConfigParser(strict=False, interpolation=None)
+    cfg.read(os.path.join(PROJECT_DIR, "Config", "DefaultGame.ini"), encoding="utf-8-sig")
+    sec = cfg["/Script/GeoSync50.GeoSyncSettings"]
+    ini = [float(sec["OriginLongitude"]), float(sec["OriginLatitude"]), float(sec["OriginHeight"])]
+    origin_ok = abs(ini[0] - lon0) < 1e-12 and abs(ini[1] - lat0) < 1e-12 and abs(ini[2] - h0) < 1e-9
+
+    ok = worst["lon"] < TOL_DEG and worst["lat"] < TOL_DEG and worst["h"] < TOL_H and not unbound and origin_ok
+    result = {"ok": ok, "origin": [lon0, lat0, h0], "origin_matches_ini": origin_ok, "tilesets": len(tilesets),
+              "tilesets_not_on_this_georeference": unbound, "points": len(points), "worst": worst, "rows": rows}
     out = os.path.join(PROJECT_DIR, "Saved", "cesium_frame_check.json")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8") as f:

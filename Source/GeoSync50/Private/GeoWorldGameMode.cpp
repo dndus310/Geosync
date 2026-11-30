@@ -75,7 +75,17 @@ APawn* AGeoWorldGameMode::SpawnDefaultPawnFor_Implementation(AController* NewPla
 	const int32 Index = SpawnCount++;
 	const double Spacing = 300.0;
 	const FVector Offset(((Index % 8) - 3.5) * Spacing, ((Index / 8 % 8) - 3.5) * Spacing, 0.0);
-	Spawn.SetLocation(Spawn.GetLocation() + Offset);
+	FVector Location = Spawn.GetLocation() + Offset;
+	// The ground is real terrain now: drop each spot onto the Landscape below (or above) it.
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(GeoSpawnGround), true);
+	if (GetWorld()->LineTraceSingleByChannel(Hit, Location + FVector(0, 0, 50000.0), Location - FVector(0, 0, 50000.0), ECC_WorldStatic, Params))
+	{
+		const ACharacter* PawnCDO = Cast<ACharacter>(GetDefaultPawnClassForController(NewPlayer)->GetDefaultObject());
+		const double HalfHeight = PawnCDO ? PawnCDO->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() : 88.0;
+		Location.Z = Hit.ImpactPoint.Z + HalfHeight + 5.0;
+	}
+	Spawn.SetLocation(Location);
 	Spawn.SetScale3D(FVector::OneVector);
 	return SpawnDefaultPawnAtTransform(NewPlayer, Spawn);
 }
@@ -129,9 +139,13 @@ void AGeoWorldGameMode::AppendLog()
 		}
 		const FGeoMgrsFix& Fix = GPS->GetMgrs();
 		const FVector Feet = FeetLocation(Pawn);
-		Lines += FString::Printf(TEXT("{\"now\":%d,\"id\":%d,\"name\":\"%s\",\"t\":%d,\"mgrs\":\"%s\",\"elev_m\":%.1f,\"ue\":[%.1f,%.1f,%.1f]}\n"),
+		// "mgrs"/"elev_m": the fix clients have (made up to 1/MgrsUpdateHz earlier, at another position).
+		// "mgrs_now"/"elev_now": computed from "ue" right now, so position and MGRS can be checked together.
+		FGeoMgrsFix Now;
+		FGeoMgrsFix::Make(Frame, Feet, UGeoSyncSettings::Get().GeoidUndulationM, NowMs, Now);
+		Lines += FString::Printf(TEXT("{\"now\":%d,\"id\":%d,\"name\":\"%s\",\"t\":%d,\"mgrs\":\"%s\",\"elev_m\":%.1f,\"mgrs_now\":\"%s\",\"elev_now\":%.1f,\"ue\":[%.1f,%.1f,%.1f]}\n"),
 			NowMs, GPS->GetPlayerId(), *GPS->GetPlayerName().ReplaceCharWithEscapedChar(), Fix.ServerTimeMs, *Fix.ToMgrsString(10),
-			Fix.ElevationDm / 10.0, Feet.X, Feet.Y, Feet.Z);
+			Fix.ElevationDm / 10.0, *Now.ToMgrsString(10), Now.ElevationDm / 10.0, Feet.X, Feet.Y, Feet.Z);
 	}
 	if (!Lines.IsEmpty())
 	{

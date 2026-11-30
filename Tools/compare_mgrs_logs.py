@@ -32,7 +32,9 @@ def main(run):
     lobby = {
         "joins": len(re.findall(r"Lobby: join ", server_log)),
         "travel": re.findall(r"Lobby: travel to (.+)", server_log),
-        "refused_full": len(re.findall(r"PreLogin failure: Server full", server_log)),
+        # PreLogin refuses a client when the server is full; two logins in the same frame can both pass it,
+        # and then Login refuses the second ("Login failed: Server full.").
+        "refused_full": len(re.findall(r"PreLogin failure: Server full|Login failed: Server full", server_log)),
         "seamless_travel_done": len(re.findall(r"SeamlessTravel finished in", server_log)),
         "network_failures": len(re.findall(r"NetworkFailure", server_log)),
         "world_origin_logged": "World: origin" in server_log,
