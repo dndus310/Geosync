@@ -59,7 +59,8 @@ def mgrs_text(lat, lon):
     band = BANDS[int(math.floor(lat / 8 + 10))]
     col = COLUMNS[zone % 3][int(math.floor(e / 100000)) - 1]
     row = ROWS[(int(math.floor(n / 100000)) + (5 if zone % 2 == 0 else 0)) % 20]
-    return "%02d%s%s%s%05d%05d" % (zone, band, col, row, int(math.floor(e)) % 100000, int(math.floor(n)) % 100000)
+    edge = min(e - math.floor(e), math.ceil(e) - e, n - math.floor(n), math.ceil(n) - n)
+    return "%02d%s%s%s%05d%05d" % (zone, band, col, row, int(math.floor(e)) % 100000, int(math.floor(n)) % 100000), edge
 
 
 def independent_geodetic(ue, s):
@@ -100,11 +101,14 @@ def main(run):
     d_elev = elev - (h - settings["geoid_m"])
     H_dem = tc.RasterSampler(info["sources"]["dem"]).sample(lon, lat)
 
-    mismatched = []
+    # The log rounds positions to 0.1 cm, so a point within ~1.5 mm of a 1 m line can land in the
+    # neighbouring square here while the server (unrounded) is right. Those are counted apart.
+    mismatched, at_line = [], []
     for r, la, lo in zip(rows, lat, lon):
-        ref = mgrs_text(float(la), float(lo))
+        ref, edge = mgrs_text(float(la), float(lo))
         if ref != r["mgrs_now"]:
-            mismatched.append({"name": r["name"], "now": r["now"], "server": r["mgrs_now"], "pyproj": ref})
+            item = {"name": r["name"], "now": r["now"], "server": r["mgrs_now"], "pyproj": ref, "to_line_mm": edge * 1000}
+            (at_line if edge < 0.0015 else mismatched).append(item)
 
     result = {
         "fixes": len(rows), "players": len({r["id"] for r in rows}),
@@ -119,6 +123,7 @@ def main(run):
         "info_elev_minus_raw_dem_m": {"min": float((elev - H_dem).min()), "median": float(np.median(elev - H_dem)),
                                       "max": float((elev - H_dem).max())},
         "G3_mgrs_mismatches": len(mismatched), "G3_examples": mismatched[:5],
+        "G3_on_a_1m_line_within_log_rounding": len(at_line), "G3_line_examples": at_line[:3],
         "G3_pass": not mismatched,
         "extent_m": {"x": [float(ue[:, 0].min() / 100), float(ue[:, 0].max() / 100)],
                      "y": [float(ue[:, 1].min() / 100), float(ue[:, 1].max() / 100)],

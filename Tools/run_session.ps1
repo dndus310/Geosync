@@ -5,6 +5,9 @@ Bots ready themselves, the lobby travels to L_World, bots wander, and every clie
 MGRS fixes it receives. Afterwards Tools/compare_mgrs_logs.py checks they all agree with the server.
 
   powershell -File Tools\run_session.ps1 -Bots 8 -MaxPlayers 8 -Seconds 90
+
+-ClientExe runs the clients from a packaged build (Packaged\Windows\GeoSync50.exe) instead of the
+editor; the server stays UnrealEditor.exe -server.
 #>
 param(
 	[int]$Bots = 8,
@@ -16,7 +19,8 @@ param(
 	[switch]$ShotClient,           # bot 1 renders: tiles, GeoGo, screenshots
 	[string]$ShotGo = "",          # MGRS for the rendering client to GeoGo to (e.g. Namsan 52SCG2228857923)
 	[int]$TilePort = 8080,
-	[string]$Engine = "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor.exe"
+	[string]$Engine = "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor.exe",
+	[string]$ClientExe = ""        # packaged client, e.g. Packaged\Windows\GeoSync50.exe
 )
 
 $ErrorActionPreference = "Stop"
@@ -25,11 +29,31 @@ $Run = Join-Path $PSScriptRoot ("..\Saved\Sessions\" + (Get-Date -Format "yyyyMM
 New-Item -ItemType Directory -Force $Run | Out-Null
 $Run = Resolve-Path $Run
 if ($StartPlayers -lt 0) { $StartPlayers = $Bots }
+# A packaged client keeps its logs and screenshots under <exe folder>\GeoSync50\Saved.
+$ClientSaved = $null
+if ($ClientExe) {
+	$ClientExe = (Resolve-Path $ClientExe).Path
+	# Packaged\Windows\GeoSync50.exe only starts GeoSync50\Binaries\Win64\GeoSync50.exe as a child process,
+	# which Stop-Process on the stub leaves running: start the real game executable directly.
+	$real = Join-Path (Split-Path $ClientExe) "GeoSync50\Binaries\Win64\GeoSync50.exe"
+	if (Test-Path $real) { $ClientExe = $real }
+	$ClientSaved = Join-Path (Split-Path (Split-Path (Split-Path $ClientExe))) "Saved"
+}
+
+# Another server on the same port would take the clients (ours would move to the next port).
+if (Get-NetUDPEndpoint -LocalPort $Port -ErrorAction SilentlyContinue) {
+	throw "UDP port $Port is already in use (another server?). Stop it or pass -Port."
+}
+if ($ShotClient -and (Get-NetTCPConnection -LocalPort $TilePort -State Listen -ErrorAction SilentlyContinue)) {
+	throw "TCP port $TilePort is already in use. Stop that tile server or pass -TilePort."
+}
 
 # Fresh MGRS logs for this run.
 $Logs = Join-Path (Split-Path $Project) "Saved\Logs"
 New-Item -ItemType Directory -Force $Logs | Out-Null
-Get-ChildItem $Logs -Filter "mgrs-*.jsonl" -ErrorAction SilentlyContinue | Remove-Item -Force
+# A log still open in another running server stays; only files written during this run are copied later.
+Get-ChildItem $Logs -Filter "mgrs-*.jsonl" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+if ($ClientSaved) { Get-ChildItem (Join-Path $ClientSaved "Logs") -Filter "mgrs-*.jsonl" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue }
 
 $tileServer = $null
 if ($ShotClient) {
@@ -50,7 +74,7 @@ for ($i = 1; $i -le $total; $i++) {
 	# after the bots have had time to join, so they are the ones refused.
 	if ($i -eq $Bots + 1) { Start-Sleep -Seconds 15 }
 	$render = $ShotClient -and $i -eq 1
-	$clientArgs = @("`"$Project`"", "127.0.0.1:$Port", "-game", "-nosound", "-geobot", "-geomgrslog",
+	$clientArgs = @("127.0.0.1:$Port", "-nosound", "-geobot", "-geomgrslog",
 		"-unattended", "-nosplash", "-abslog=`"$Run\client$i.log`"", "-NAME=Bot$i")
 	if ($render) {
 		$clientArgs += @("-windowed", "-ResX=1600", "-ResY=900", "-geoshot=25", "-geotiles=http://127.0.0.1:$TilePort/tileset.json")
@@ -58,9 +82,11 @@ for ($i = 1; $i -le $total; $i++) {
 	} else {
 		$clientArgs += "-nullrhi"
 	}
+	if (-not $ClientExe) { $clientArgs = @("`"$Project`"", "-game") + $clientArgs }
 	# A minimized window has a 0 x 0 viewport and Cesium then selects no tiles: the rendering client stays visible.
 	$style = if ($render) { "Normal" } else { "Minimized" }
-	$clients += Start-Process -FilePath $Engine -ArgumentList $clientArgs -PassThru -WindowStyle $style
+	$exe = if ($ClientExe) { $ClientExe } else { $Engine }
+	$clients += Start-Process -FilePath $exe -ArgumentList $clientArgs -PassThru -WindowStyle $style
 	Start-Sleep -Milliseconds $(if ($render) { 8000 } else { 1500 })
 }
 "started $($clients.Count) clients"
@@ -77,13 +103,15 @@ $mem | ConvertTo-Json | Set-Content -Encoding utf8 "$Run\memory.json"
 foreach ($p in $clients + $server + @($tileServer | Where-Object { $_ })) { if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force } }
 Start-Sleep -Seconds 2
 
-Copy-Item (Join-Path $Logs "mgrs-*.jsonl") $Run -ErrorAction SilentlyContinue
+$since = $server.StartTime
+Get-ChildItem $Logs -Filter "mgrs-*.jsonl" | Where-Object { $_.CreationTime -ge $since } | Copy-Item -Destination $Run
+if ($ClientSaved) { Get-ChildItem (Join-Path $ClientSaved "Logs") -Filter "mgrs-*.jsonl" | Where-Object { $_.CreationTime -ge $since } | Copy-Item -Destination $Run }
 & python -I (Join-Path $PSScriptRoot "compare_mgrs_logs.py") $Run
 $venv = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
 if ((Test-Path $venv) -and (Test-Path (Join-Path (Split-Path $Project) "Saved\Terrain\bake\bake.json"))) {
 	& $venv (Join-Path $PSScriptRoot "terrain\check_session_ground.py") $Run
 }
-$shots = Join-Path (Split-Path $Project) "Saved\Screenshots"
+$shots = if ($ClientSaved) { Join-Path $ClientSaved "Screenshots" } else { Join-Path (Split-Path $Project) "Saved\Screenshots" }
 if ($ShotClient -and (Test-Path $shots)) {
 	Get-ChildItem $shots -Recurse -Filter *.png | Where-Object { $_.LastWriteTime -gt $server.StartTime } | Copy-Item -Destination $Run
 }

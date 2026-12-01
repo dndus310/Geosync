@@ -15,3 +15,6 @@ Plugins/CesiumForUnreal/
 cesium-request-cache.sqlite*
 Tools/.venv/
 __pycache__/
+
+# Packaged builds (RunUAT BuildCookRun -archivedirectory)
+Packaged/

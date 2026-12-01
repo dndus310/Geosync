@@ -22,7 +22,19 @@
 & "C:\Program Files\Epic Games\UE_5.7\Engine\Build\BatchFiles\Build.bat" GeoSync50Editor Win64 Development "-Project=$PWD\GeoSync50.uproject" -WaitMutex
 ```
 
-`GeoSync50Server`·`GeoSync50Client` 타깃은 소스 빌드 엔진(UE 5.7.4)이 있어야 빌드됩니다. 런처 엔진으로는 아래처럼 `UnrealEditor.exe -server`로 데디케이티드 서버를 띄웁니다.
+`GeoSync50Server`·`GeoSync50Client` 타깃은 소스 빌드 엔진(UE 5.7.4)이 있어야 빌드됩니다. 런처 엔진으로는 아래처럼 `UnrealEditor.exe -server`로 데디케이티드 서버를 띄웁니다. 에디터 실행 파일에 서버 코드가 들어 있어서, `-server`를 주면 에디터 화면 없이 렌더링 없는 서버 프로세스로 돕니다. 서버 PC에 엔진과 프로젝트 원본이 있어야 하고 메모리를 더 쓰므로 개발·검증용입니다.
+
+### Windows 클라이언트 패키지
+
+런처 엔진으로 만들 수 있습니다(게임 타깃 `GeoSync50`, Development). 결과는 `Packaged\Windows\GeoSync50.exe`입니다.
+
+```powershell
+& "C:\Program Files\Epic Games\UE_5.7\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun "-project=$PWD\GeoSync50.uproject" -noP4 -platform=Win64 -clientconfig=Development -target=GeoSync50 -build -cook -stage -pak -archive "-archivedirectory=$PWD\Packaged" -utf8output -unattended
+# 패키지 클라이언트로 접속
+Packaged\Windows\GeoSync50.exe 127.0.0.1:7777 -windowed -ResX=1280 -ResY=720
+```
+
+세계 맵은 서버 이동으로만 열리므로 `DefaultGame.ini`의 `MapsToCook`에 맵 세 개를 모두 적어 두었습니다. 패키지 클라이언트의 로그와 스크린샷은 `Packaged\Windows\GeoSync50\Saved`에 쌓입니다.
 
 ## 실행
 
@@ -33,7 +45,9 @@
 & "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor.exe" "$PWD\GeoSync50.uproject" 127.0.0.1:7777 -game -windowed -ResX=1280 -ResY=720
 ```
 
-콘솔 명령: `GeoReady`(준비), `GeoStart`(바로 시작), `GeoWhere`(내 MGRS), `GeoGo 52SCG2142459640`(MGRS 지점으로 이동).
+다른 PC에서 접속받으려면 서버 PC에서 UDP 7777(게임)과 TCP 8080(타일)을 방화벽에서 열고, 클라이언트는 `<서버IP>:7777`과 `-geotiles=http://<서버IP>:8080/tileset.json`으로 접속합니다. 서버는 `StartPlayers`명이 모두 `GeoReady`하면 세계 맵으로 이동합니다. 인원이 적을 때는 `?StartPlayers=2`나 `?LobbyTimeout=120`을 붙이거나 `GeoStart`로 바로 시작합니다. 서버 로그는 `Saved\Logs\GeoSync50.log`, 위치 기록은 `Saved\Logs\mgrs-server-*.jsonl`입니다.
+
+콘솔(`` ` `` 키) 명령: `GeoReady`(준비), `GeoStart`(바로 시작), `GeoWhere`(내 MGRS), `GeoGo 52SCG2142459640`(MGRS 지점으로 이동).
 
 URL 옵션: `?StartPlayers=N`(시작 인원), `?MaxPlayers=N`(최대 인원), `?LobbyTimeout=초`.
 
@@ -51,7 +65,13 @@ URL 옵션: `?StartPlayers=N`(시작 인원), `?MaxPlayers=N`(최대 인원), `?
 # 서버 + 봇 세션 (V-04 로비, V-05 MGRS 일관성, G-1~G-3 지형)
 # -ShotClient: 봇 1이 화면을 켜고 타일을 받아 -ShotGo 지점(남산)으로 GeoGo한 뒤 스크린샷 4장을 찍습니다.
 powershell -File Tools\run_session.ps1 -Bots 8 -MaxPlayers 8 -ExtraClients 1 -Seconds 90 -ShotClient -ShotGo 52SCG2228857923
+# 같은 세션을 패키지 클라이언트로(서버는 그대로 에디터). 다른 서버가 7777을 쓰고 있으면 -Port로 바꿉니다.
+powershell -File Tools\run_session.ps1 -Bots 8 -MaxPlayers 8 -ExtraClients 1 -Seconds 90 -ShotClient -ShotGo 52SCG2228857923 -ClientExe Packaged\Windows\GeoSync50.exe -Port 7790 -TilePort 8090
 ```
+
+같은 포트에 다른 서버가 떠 있으면 클라이언트가 그 서버로 붙으므로, 스크립트는 포트가 쓰이고 있으면 시작하지 않습니다. 패키지의 `GeoSync50.exe`는 실제 게임(`GeoSync50\Binaries\Win64\GeoSync50.exe`)을 자식 프로세스로 띄우는 실행기라서, 스크립트는 실제 게임을 직접 띄웁니다(실행기를 끄면 게임이 남습니다).
+
+G-3은 위치 기록이 0.1 cm로 반올림되어 있어 1 m 경계에서 1.5 mm 안쪽인 점은 불일치로 세지 않고 따로 셉니다. G-1은 점프나 낙하 중인 위치도 지면에서 떠 있는 것으로 셉니다(봇은 점프하지 않습니다).
 
 | 검사 | 내용 |
 | --- | --- |
@@ -124,4 +144,4 @@ Tools\.venv\Scripts\python.exe Tools\terrain\verify_tiles.py
 - 국토지리정보원 DEM·정사영상·KNGeoid24(국토정보플랫폼 로그인 필요). 파이프라인은 준비되어 있고, 지금 지형은 공개 대체 자료(Copernicus GLO-30, EGM2008)로 만들었습니다.
 - 한 PC에서 화면 있는 클라이언트 여러 개를 캐시 파일 없이 동시에 띄우면 Cesium 요청 캐시 생성이 겹쳐 죽을 수 있습니다(Cesium 쪽 동작). 플레이어마다 PC가 다른 실제 환경에서는 해당하지 않습니다.
 - 소스 빌드 엔진에서 Linux 서버 타깃 빌드.
-- 50명 실측. 이 PC(32 GB)에서는 클라이언트 하나가 약 1.5 GB를 써서 봇 50개를 동시에 띄울 수 없습니다.
+- 50명 실측. 에디터로 띄운 클라이언트는 하나에 약 1.5 GB라 이 PC(32 GB)로는 안 되지만, 패키지 클라이언트(화면 없는 봇)는 약 370 MB라 봇 50개(약 19 GB)와 서버(약 1.4 GB)가 들어갈 것으로 봅니다. 아직 해 보지 않았습니다.
