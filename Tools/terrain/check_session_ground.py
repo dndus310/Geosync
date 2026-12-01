@@ -4,9 +4,9 @@
 
 From the server's MGRS log line per player per second: feet position "ue" (Unreal frame) and the MGRS and
 elevation the server computes for exactly that position ("mgrs_now", "elev_now"):
-  G-1 players stand on the baked surface: feet Z - surface Z (surface = the Landscape's triangles) lies
-      between -1 cm and the floor gap the character keeps on that slope: 2.4 cm + capsule radius
-      * (1/cos(slope) - 1) + 1 cm (the capsule's round bottom touches a slope off-centre)
+  G-1 players stand on the baked surface: the gap between the capsule's round bottom (radius 34 cm) and the
+      nearest surface triangle (the Landscape's) lies between -1 cm and the floor distance the character keeps
+      (2.4 cm) + 1 cm. Fixes the server marks "air" (falling, jumping) only must not be under the ground.
   G-2 the elevation equals h - GeoidUndulationM with h computed independently by pyproj (0.1 m steps, rounded)
   G-3 the MGRS text equals one computed independently with pyproj (UTM zone of the point, truncated)
   For information: elevation minus the raw DEM there. Players stand on the 10 m Landscape triangles, not
@@ -52,6 +52,63 @@ def surface_z(Z, info, x, y):
     return z, np.degrees(np.arctan(np.hypot(gx, gy)))
 
 
+def closest_on_triangles(p, a, b, c):
+    """Closest points on triangles (a, b, c) to points p, all [n, 3] (Ericson, Real-Time Collision Detection 5.1.5)."""
+    ab, ac, ap = b - a, c - a, p - a
+    d1, d2 = (ab * ap).sum(-1), (ac * ap).sum(-1)
+    bp = p - b
+    d3, d4 = (ab * bp).sum(-1), (ac * bp).sum(-1)
+    cp = p - c
+    d5, d6 = (ab * cp).sum(-1), (ac * cp).sum(-1)
+    va = d3 * d6 - d5 * d4
+    vb = d5 * d2 - d1 * d6
+    vc = d1 * d4 - d3 * d2
+    denom = va + vb + vc
+    with np.errstate(divide="ignore", invalid="ignore"):
+        v = vb / denom
+        w = vc / denom
+        out = a + ab * v[:, None] + ac * w[:, None]  # inside the face
+        t_ab = d1 / (d1 - d3)
+        t_ac = d2 / (d2 - d6)
+        t_bc = (d4 - d3) / ((d4 - d3) + (d5 - d6))
+    regions = [  # applied in order, so later (Ericson's earlier) tests take precedence
+        ((va <= 0) & (d4 - d3 >= 0) & (d5 - d6 >= 0), b + (c - b) * t_bc[:, None]),
+        ((vb <= 0) & (d2 >= 0) & (d6 <= 0), a + ac * t_ac[:, None]),
+        ((d6 >= 0) & (d5 <= d6), c),
+        ((vc <= 0) & (d1 >= 0) & (d3 <= 0), a + ab * t_ab[:, None]),
+        ((d3 >= 0) & (d4 <= d3), b),
+        ((d1 <= 0) & (d2 <= 0), a),
+    ]
+    for mask, q in regions:
+        out = np.where(mask[:, None], q, out)
+    return out
+
+
+def capsule_clearance(Z, info, ue, radius):
+    """Gap between the capsule's bottom hemisphere (feet at ue) and the surface triangles, in cm."""
+    n = info["grid"]["verts"]
+    sp = info["grid"]["spacing_cm"]
+    x0, y0 = info["grid"]["first_vertex_cm"]
+    centre = ue + np.array([0.0, 0.0, radius])
+    i0 = np.floor((ue[:, 0] - x0) / sp).astype(int)
+    j0 = np.floor((ue[:, 1] - y0) / sp).astype(int)
+    best = np.full(len(ue), np.inf)
+
+    def vert(i, j):
+        i, j = np.clip(i, 0, n - 1), np.clip(j, 0, n - 1)
+        return np.stack([x0 + i * sp, y0 + j * sp, Z[j, i]], -1)
+
+    for dj in (-1, 0, 1):  # the cell and its neighbours: the grid (~10 m) is far wider than the capsule
+        for di in (-1, 0, 1):
+            i, j = i0 + di, j0 + dj
+            a, b, c, d = vert(i, j), vert(i + 1, j), vert(i, j + 1), vert(i + 1, j + 1)
+            for t in ((a, b, d), (a, d, c)):  # the Landscape's NW-SE split, as in surface_z
+                q = closest_on_triangles(centre, *t)
+                best = np.minimum(best, np.linalg.norm(centre - q, axis=-1))
+    below = ue[:, 2] < surface_z(Z, info, ue[:, 0], ue[:, 1])[0] - radius  # centre under the ground: negative
+    return np.where(below, -best, best) - radius
+
+
 def mgrs_text(lat, lon):
     zone = int(math.floor((lon + 180) / 6)) % 60 + 1
     tr = Transformer.from_crs("EPSG:4326", "EPSG:%d" % (32600 + zone if lat >= 0 else 32700 + zone), always_xy=True)
@@ -93,8 +150,10 @@ def main(run):
     ue = np.array([r["ue"] for r in rows], dtype=np.float64)
     surf, slope = surface_z(Z, info, ue[:, 0], ue[:, 1])
     dz = ue[:, 2] - surf
-    gap_max = FLOOR_GAP_CM + CAPSULE_RADIUS_CM * (1.0 / np.cos(np.radians(slope)) - 1.0) + 1.0
-    off = (dz < -1.0) | (dz > gap_max)
+    gap = capsule_clearance(Z, info, ue, CAPSULE_RADIUS_CM)
+    # "air" (logs from 2026-12-02 on): falling or jumping, e.g. briefly over a crest at walking speed.
+    air = np.array([bool(r.get("air", 0)) for r in rows])
+    off = (gap < -1.0) | (~air & (gap > FLOOR_GAP_CM + 1.0))
 
     lat, lon, h = independent_geodetic(ue, settings)
     elev = np.array([r["elev_now"] for r in rows])
@@ -112,10 +171,15 @@ def main(run):
 
     result = {
         "fixes": len(rows), "players": len({r["id"] for r in rows}),
-        "G1_feet_minus_surface_cm": {"min": float(dz.min()), "median": float(np.median(dz)), "max": float(dz.max()),
-                                     "max_slope_deg": float(slope.max()), "outside_allowed": int(off.sum()),
-                                     "examples": [{"ue": rows[k]["ue"], "dz_cm": float(dz[k]), "slope_deg": float(slope[k])}
-                                                  for k in np.flatnonzero(off)[:5]]},
+        "G1_capsule_gap_cm": {"on_ground": {"min": float(gap[~air].min()), "median": float(np.median(gap[~air])),
+                                            "max": float(gap[~air].max())} if (~air).any() else None,
+                              "allowed": [-1.0, FLOOR_GAP_CM + 1.0],
+                              "in_air_fixes": int(air.sum()),
+                              "in_air_max_cm": float(gap[air].max()) if air.any() else None,
+                              "max_slope_deg": float(slope.max()), "outside_allowed": int(off.sum()),
+                              "examples": [{"ue": rows[k]["ue"], "gap_cm": float(gap[k]), "feet_minus_surface_cm": float(dz[k]),
+                                            "slope_deg": float(slope[k]), "air": bool(air[k])}
+                                           for k in np.flatnonzero(off)[:5]]},
         "G1_pass": not off.any(),
         # 0.05 m: the fix rounds elevation to 0.1 m; + 1 mm: the log rounds positions to 0.1 cm.
         "G2_elev_minus_pyproj_m": {"min": float(d_elev.min()), "max": float(d_elev.max()), "allowed": 0.051},

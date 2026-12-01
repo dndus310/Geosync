@@ -3,6 +3,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameStateBase.h"
 #include "GeoCharacter.h"
 #include "GeoMgrsFix.h"
@@ -143,9 +144,12 @@ void AGeoWorldGameMode::AppendLog()
 		// "mgrs_now"/"elev_now": computed from "ue" right now, so position and MGRS can be checked together.
 		FGeoMgrsFix Now;
 		FGeoMgrsFix::Make(Frame, Feet, UGeoSyncSettings::Get().GeoidUndulationM, NowMs, Now);
-		Lines += FString::Printf(TEXT("{\"now\":%d,\"id\":%d,\"name\":\"%s\",\"t\":%d,\"mgrs\":\"%s\",\"elev_m\":%.1f,\"mgrs_now\":\"%s\",\"elev_now\":%.1f,\"ue\":[%.1f,%.1f,%.1f]}\n"),
+		// "air": 1 while the character is falling or jumping (off the ground on purpose, e.g. over a crest).
+		const ACharacter* Character = Cast<ACharacter>(Pawn);
+		const int32 bAir = Character && Character->GetCharacterMovement() && Character->GetCharacterMovement()->IsFalling() ? 1 : 0;
+		Lines += FString::Printf(TEXT("{\"now\":%d,\"id\":%d,\"name\":\"%s\",\"t\":%d,\"mgrs\":\"%s\",\"elev_m\":%.1f,\"mgrs_now\":\"%s\",\"elev_now\":%.1f,\"air\":%d,\"ue\":[%.1f,%.1f,%.1f]}\n"),
 			NowMs, GPS->GetPlayerId(), *GPS->GetPlayerName().ReplaceCharWithEscapedChar(), Fix.ServerTimeMs, *Fix.ToMgrsString(10),
-			Fix.ElevationDm / 10.0, *Now.ToMgrsString(10), Now.ElevationDm / 10.0, Feet.X, Feet.Y, Feet.Z);
+			Fix.ElevationDm / 10.0, *Now.ToMgrsString(10), Now.ElevationDm / 10.0, bAir, Feet.X, Feet.Y, Feet.Z);
 	}
 	if (!Lines.IsEmpty())
 	{

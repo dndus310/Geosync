@@ -20,7 +20,10 @@ param(
 	[string]$ShotGo = "",          # MGRS for the rendering client to GeoGo to (e.g. Namsan 52SCG2228857923)
 	[int]$TilePort = 8080,
 	[string]$Engine = "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor.exe",
-	[string]$ClientExe = ""        # packaged client, e.g. Packaged\Windows\GeoSync50.exe
+	[string]$ClientExe = "",       # packaged client, e.g. Packaged\Windows\GeoSync50.exe
+	[int]$MinFreeMB = 0,           # stop starting clients when available memory drops below this
+	[int]$LobbyTimeout = 0,        # lobby leaves this many seconds after the first login (with whoever joined)
+	[int]$BotMaxFps = 30           # frame cap for headless bots (uncapped, 50 of them starve each other's startup)
 )
 
 $ErrorActionPreference = "Stop"
@@ -61,15 +64,25 @@ if ($ShotClient) {
 	"tile server pid $($tileServer.Id)"
 }
 
-$serverArgs = @("`"$Project`"", "/Game/Maps/L_Lobby?StartPlayers=${StartPlayers}?MaxPlayers=${MaxPlayers}", "-server", "-port=$Port",
+$serverArgs = @("`"$Project`"", "/Game/Maps/L_Lobby?StartPlayers=${StartPlayers}?MaxPlayers=${MaxPlayers}?LobbyTimeout=${LobbyTimeout}", "-server", "-port=$Port",
 	"-log", "-unattended", "-nosplash", "-abslog=`"$Run\server.log`"")
 $server = Start-Process -FilePath $Engine -ArgumentList $serverArgs -PassThru -WindowStyle Minimized
 "server pid $($server.Id)"
 Start-Sleep -Seconds 25
 
+function Get-FreeMB { [math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB) }
 $clients = @()
+$timeline = @()
+$stoppedForMemory = $false
 $total = $Bots + $ExtraClients
 for ($i = 1; $i -le $total; $i++) {
+	$free = Get-FreeMB
+	$timeline += @{ clients = $clients.Count; free_mb = $free; t = [math]::Round(((Get-Date) - $server.StartTime).TotalSeconds) }
+	if ($MinFreeMB -gt 0 -and $free -lt $MinFreeMB) {
+		"stopping at $($clients.Count) clients: $free MB available (< $MinFreeMB)"
+		$stoppedForMemory = $true
+		break
+	}
 	# The rendering client is bot 1: it starts slowest (shaders), so it goes first. Extra clients go last,
 	# after the bots have had time to join, so they are the ones refused.
 	if ($i -eq $Bots + 1) { Start-Sleep -Seconds 15 }
@@ -81,6 +94,7 @@ for ($i = 1; $i -le $total; $i++) {
 		if ($ShotGo) { $clientArgs += "-geogo=$ShotGo" }
 	} else {
 		$clientArgs += "-nullrhi"
+		if ($BotMaxFps -gt 0) { $clientArgs += "-ExecCmds=`"t.MaxFPS $BotMaxFps`"" }
 	}
 	if (-not $ClientExe) { $clientArgs = @("`"$Project`"", "-game") + $clientArgs }
 	# A minimized window has a 0 x 0 viewport and Cesium then selects no tiles: the rendering client stays visible.
@@ -91,14 +105,29 @@ for ($i = 1; $i -le $total; $i++) {
 }
 "started $($clients.Count) clients"
 
+$cpu0 = (Get-Process -Id $server.Id).TotalProcessorTime.TotalSeconds
+$wall0 = Get-Date
 Start-Sleep -Seconds $Seconds
 
 # Memory snapshot before shutdown (to judge how many bots one PC can host).
-$mem = @{ server_mb = [math]::Round((Get-Process -Id $server.Id).WorkingSet64 / 1MB) }
+$sp = Get-Process -Id $server.Id
+$mem = @{ server_mb = [math]::Round($sp.WorkingSet64 / 1MB); server_private_mb = [math]::Round($sp.PrivateMemorySize64 / 1MB) }
+# Server CPU over the measured window, in percent of one core.
+$mem.server_cpu_pct_of_core = [math]::Round(100 * ($sp.TotalProcessorTime.TotalSeconds - $cpu0) / ((Get-Date) - $wall0).TotalSeconds)
 $alive = $clients | Where-Object { -not $_.HasExited }
-if ($alive) { $mem.client_mb_avg = [math]::Round((($alive | ForEach-Object { (Get-Process -Id $_.Id).WorkingSet64 }) | Measure-Object -Average).Average / 1MB) }
+if ($alive) {
+	$ws = $alive | ForEach-Object { (Get-Process -Id $_.Id).WorkingSet64 / 1MB }
+	$pv = $alive | ForEach-Object { (Get-Process -Id $_.Id).PrivateMemorySize64 / 1MB }
+	$mem.client_mb_avg = [math]::Round(($ws | Measure-Object -Average).Average)
+	$mem.client_mb_median = [math]::Round(($ws | Sort-Object)[[int]($ws.Count / 2)])
+	$mem.client_private_mb_median = [math]::Round(($pv | Sort-Object)[[int]($pv.Count / 2)])
+}
+$mem.clients_started = $clients.Count
 $mem.clients_alive = @($alive).Count
-$mem | ConvertTo-Json | Set-Content -Encoding utf8 "$Run\memory.json"
+$mem.stopped_for_memory = $stoppedForMemory
+$mem.free_mb_end = Get-FreeMB
+$mem.timeline = $timeline
+$mem | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 "$Run\memory.json"
 
 foreach ($p in $clients + $server + @($tileServer | Where-Object { $_ })) { if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force } }
 Start-Sleep -Seconds 2
