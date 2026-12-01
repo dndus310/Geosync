@@ -8,7 +8,7 @@
 | --- | --- |
 | `Source/GeoMgrs` | 좌표 변환 모듈. 언리얼 좌표(Cesium과 같은 축: X 동, Y 남, Z 위, cm) ↔ WGS84, UTM, MGRS. GeographicLib 2.7(MIT)을 `ThirdParty`에 넣어 함께 빌드합니다. 서버는 Cesium 없이 이 모듈만으로 MGRS를 계산합니다. |
 | `Source/GeoMgrs/Public/GeoMgrsFix.h` | 복제용 MGRS 구조체. 정수 100비트(약 13바이트)로 보내고, 문자열은 각 클라이언트가 같은 정수로 만듭니다. |
-| `Source/GeoSync50` | 게임 모듈. 로비(`AGeoLobbyGameMode`), 세계 맵(`AGeoWorldGameMode`), `AGeoPlayerState`(준비 여부, MGRS), `AGeoPlayerController`(콘솔 명령, 테스트 봇), `AGeoCharacter`, `UGeoTerrainSubsystem`(화면이 있는 클라이언트에만 Cesium 타일셋을 만듦). |
+| `Source/GeoSync50` | 게임 모듈. 로비(`AGeoLobbyGameMode`, `AGeoLobbyGameState`, 대기실 화면 `SGeoLobbyWidget`), 세계 맵(`AGeoWorldGameMode`), `AGeoPlayerState`(방장, 입장 순서, 준비 여부, MGRS), `AGeoPlayerController`(대기실 화면 표시, 콘솔 명령, 테스트 봇), `AGeoCharacter`, `UGeoTerrainSubsystem`(화면이 있는 클라이언트에만 Cesium 타일셋을 만듦). |
 | `Source/GeoSync50Editor` | 에디터 전용 모듈. 구운 하이트맵으로 충돌용 랜드스케이프를 만드는 `UGeoTerrainEditorLibrary`. 게임·서버 빌드에는 들어가지 않습니다. |
 | `Tools/terrain` | 지형 파이프라인(Python, `Tools/.venv`). 공개 데이터 받기, 굽기, 3D Tiles 만들기, 타일 서버, 검증. |
 | `Config/DefaultGame.ini` | 최대 인원 50(엔진 기본 16), 지역 원점(임시: 서울시청 37.5665, 126.9780, 지면 타원체고 52.01 m), 지오이드 높이 23.09 m, 타일 주소, 시작 인원, MGRS 갱신 5 Hz. |
@@ -45,13 +45,29 @@ Packaged\Windows\GeoSync50.exe 127.0.0.1:7777 -windowed -ResX=1280 -ResY=720
 & "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor.exe" "$PWD\GeoSync50.uproject" 127.0.0.1:7777 -game -windowed -ResX=1280 -ResY=720
 ```
 
-다른 PC에서 접속받으려면 서버 PC에서 UDP 7777(게임)과 TCP 8080(타일)을 방화벽에서 열고, 클라이언트는 `<서버IP>:7777`과 `-geotiles=http://<서버IP>:8080/tileset.json`으로 접속합니다. 서버는 `StartPlayers`명이 모두 `GeoReady`하면 세계 맵으로 이동합니다. 인원이 적을 때는 `?StartPlayers=2`나 `?LobbyTimeout=120`을 붙이거나 `GeoStart`로 바로 시작합니다. 서버 로그는 `Saved\Logs\GeoSync50.log`, 위치 기록은 `Saved\Logs\mgrs-server-*.jsonl`입니다.
+다른 PC에서 접속받으려면 서버 PC에서 UDP 7777(게임)과 TCP 8080(타일)을 방화벽에서 열고, 클라이언트는 `<서버IP>:7777`과 `-geotiles=http://<서버IP>:8080/tileset.json`으로 접속합니다. 서버는 `StartPlayers`명이 모두 준비하면 세계 맵으로 이동합니다. 인원이 적을 때는 방장이 시작을 누르거나 `?LobbyTimeout=120`을 붙입니다. 서버 로그는 `Saved\Logs\GeoSync50.log`, 위치 기록은 `Saved\Logs\mgrs-server-*.jsonl`입니다.
 
-콘솔(`` ` `` 키) 명령: `GeoReady`(준비), `GeoStart`(바로 시작), `GeoWhere`(내 MGRS), `GeoGo 52SCG2142459640`(MGRS 지점으로 이동).
+### 대기실
+
+화면이 있는 클라이언트는 로비 맵에 들어오면 대기실 화면을 봅니다.
+
+- 목록: 입장 순서, 이름, 방장 표시, 준비/대기, 내 항목에 "(나)". 모든 클라이언트에서 같은 순서(입장 순서)로 보입니다.
+- 위쪽 줄: 접속 인원 / 최대 인원, 준비 인원, 자동 시작 조건(`StartPlayers`명이 모두 준비).
+- 준비 버튼: 모두에게 있습니다. 다시 누르면 준비를 취소합니다.
+- 시작 버튼: **방장에게만** 보입니다. 누르면 지금 대기 중인 모든 플레이어가 심리스 트래블로 함께 필드(세계 맵)에 들어갑니다. 인원 조건은 없습니다.
+- 방장: 로비에 처음 로그인한 플레이어입니다. 방장이 나가면 남은 사람 중 입장 순서가 가장 빠른 사람이 이어받습니다.
+- 방장이 아닌 사람의 시작 요청(콘솔 `GeoStart` 포함)은 서버가 거절하고 화면에 "방장만 시작할 수 있습니다."를 보여 줍니다. 서버 로그에는 `Lobby: start refused for <이름>`이 남습니다.
+- 필드에 도착하면 대기실 화면은 저절로 닫힙니다.
+
+검증(2026-12-02, 패키지 클라이언트 5개): 방장 화면(시작 버튼 있음)과 방장이 아닌 화면(시작 버튼 없음, 거절 문구)을 스크린샷으로 확인했고, 방장이 아닌 봇의 시작은 거절, 방장 봇의 시작으로 5명 모두 심리스 트래블, MGRS·지형 검사 통과. 방장이 나갔을 때 넘겨받는 동작과 마우스로 직접 누르는 조작은 아직 확인하지 않았습니다(봇은 버튼과 같은 함수를 부릅니다).
+
+자동 시작(`StartPlayers`명 모두 준비)과 `LobbyTimeout`도 그대로 동작합니다. 방장만 시작하게 하려면 `?StartPlayers`를 최대 인원과 같게 두고 `LobbyTimeout`은 0으로 둡니다.
+
+콘솔(`` ` `` 키) 명령: `GeoReady`(준비), `GeoStart`(시작, 방장만), `GeoWhere`(내 MGRS), `GeoGo 52SCG2142459640`(MGRS 지점으로 이동).
 
 URL 옵션: `?StartPlayers=N`(시작 인원), `?MaxPlayers=N`(최대 인원), `?LobbyTimeout=초`.
 
-클라이언트 명령줄: `-geotiles=<주소>`(타일 주소), `-geotileslog`(Cesium 타일 선택 통계). 테스트 봇용: `-geobot`, `-geomgrslog`, `-geogo=<MGRS>`, `-geoshot=<초>`.
+클라이언트 명령줄: `-geotiles=<주소>`(타일 주소), `-geotileslog`(Cesium 타일 선택 통계). 테스트 봇용: `-geobot`, `-geomgrslog`, `-geogo=<MGRS>`, `-geoshot=<초>`, `-geohoststart=<N>`(방장이면 N명이 모이고 5초 뒤 시작), `-geostarttry`(방장이 아니면 시작을 한 번 눌러 봄), `-geolobbyshot=<N>`(N명이 보이면 대기실 화면 스크린샷).
 
 화면이 있는 클라이언트는 타일 서버(`Tools/terrain/serve_tiles.py`)가 떠 있어야 지형이 보입니다. 서버는 타일 없이 충돌 랜드스케이프만 씁니다.
 
@@ -67,6 +83,9 @@ URL 옵션: `?StartPlayers=N`(시작 인원), `?MaxPlayers=N`(최대 인원), `?
 powershell -File Tools\run_session.ps1 -Bots 8 -MaxPlayers 8 -ExtraClients 1 -Seconds 90 -ShotClient -ShotGo 52SCG2228857923
 # 같은 세션을 패키지 클라이언트로(서버는 그대로 에디터). 다른 서버가 7777을 쓰고 있으면 -Port로 바꿉니다.
 powershell -File Tools\run_session.ps1 -Bots 8 -MaxPlayers 8 -ExtraClients 1 -Seconds 90 -ShotClient -ShotGo 52SCG2228857923 -ClientExe Packaged\Windows\GeoSync50.exe -Port 7790 -TilePort 8090
+# 방장 시작: 자동 시작이 걸리지 않게 최대 인원을 봇보다 크게 둡니다. 마지막 봇(방장 아님)이 먼저 시작을 눌러 거절되고,
+# 방장 봇이 5명이 모이면 시작합니다. -LobbyShot: 화면 클라이언트가 대기실 화면을 찍습니다.
+powershell -File Tools\run_session.ps1 -Bots 5 -MaxPlayers 50 -Seconds 90 -HostStart -ShotClient -LobbyShot -ShotGo 52SCG2228857923 -ClientExe Packaged\Windows\GeoSync50.exe -TilePort 8090
 ```
 
 같은 포트에 다른 서버가 떠 있으면 클라이언트가 그 서버로 붙으므로, 스크립트는 포트가 쓰이고 있으면 시작하지 않습니다. 패키지의 `GeoSync50.exe`는 실제 게임(`GeoSync50\Binaries\Win64\GeoSync50.exe`)을 자식 프로세스로 띄우는 실행기라서, 스크립트는 실제 게임을 직접 띄웁니다(실행기를 끄면 게임이 남습니다).

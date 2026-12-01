@@ -26,8 +26,22 @@ public:
 	UFUNCTION(BlueprintPure, Category = "GeoSync50")
 	const FGeoMgrsFix& GetMgrs() const { return Mgrs; }
 
+	/** The lobby host: the earliest player still connected. Only the host can start the travel to the field. */
+	UFUNCTION(BlueprintPure, Category = "GeoSync50")
+	bool IsHost() const { return bHost; }
+
+	/** 1 for the first player to log in to the lobby, then 2, 3, ...; 0 before the server sets it. */
+	UFUNCTION(BlueprintPure, Category = "GeoSync50")
+	int32 GetJoinOrder() const { return JoinOrder; }
+
 	/** Server only. */
 	void SetReady(bool bInReady);
+
+	/** Server only. */
+	void SetHost(bool bInHost);
+
+	/** Server only. */
+	void SetJoinOrder(int32 InOrder);
 
 	/** Server only. */
 	void SetMgrs(const FGeoMgrsFix& InFix);
@@ -38,6 +52,12 @@ protected:
 
 	UPROPERTY(ReplicatedUsing = OnRep_Mgrs, BlueprintReadOnly, Category = "GeoSync50")
 	FGeoMgrsFix Mgrs;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "GeoSync50")
+	bool bHost = false;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "GeoSync50")
+	int32 JoinOrder = 0;
 
 	UFUNCTION()
 	void OnRep_Ready();

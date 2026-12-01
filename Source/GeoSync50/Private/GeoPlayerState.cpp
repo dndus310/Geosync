@@ -30,15 +30,19 @@ void AGeoPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AGeoPlayerState, bReady);
 	DOREPLIFETIME(AGeoPlayerState, Mgrs);
+	DOREPLIFETIME(AGeoPlayerState, bHost);
+	DOREPLIFETIME(AGeoPlayerState, JoinOrder);
 }
 
 void AGeoPlayerState::CopyProperties(APlayerState* PlayerState)
 {
 	Super::CopyProperties(PlayerState);
-	// Readiness belongs to the lobby; the world map starts everyone not ready.
+	// Readiness belongs to the lobby; the world map starts everyone not ready. Host and join order carry over.
 	if (AGeoPlayerState* Target = Cast<AGeoPlayerState>(PlayerState))
 	{
 		Target->bReady = false;
+		Target->bHost = bHost;
+		Target->JoinOrder = JoinOrder;
 	}
 }
 
@@ -47,6 +51,24 @@ void AGeoPlayerState::SetReady(bool bInReady)
 	if (HasAuthority())
 	{
 		bReady = bInReady;
+		ForceNetUpdate();
+	}
+}
+
+void AGeoPlayerState::SetHost(bool bInHost)
+{
+	if (HasAuthority())
+	{
+		bHost = bInHost;
+		ForceNetUpdate();
+	}
+}
+
+void AGeoPlayerState::SetJoinOrder(int32 InOrder)
+{
+	if (HasAuthority())
+	{
+		JoinOrder = InOrder;
 	}
 }
 

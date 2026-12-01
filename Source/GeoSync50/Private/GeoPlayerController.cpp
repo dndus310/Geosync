@@ -1,14 +1,21 @@
 #include "GeoPlayerController.h"
 
 #include "Components/CapsuleComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "GeoLobbyGameMode.h"
+#include "GeoLobbyGameState.h"
 #include "GeoPlayerState.h"
 #include "GeoSyncLog.h"
 #include "GeoWorldGameMode.h"
 #include "HAL/PlatformProcess.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
+#include "SGeoLobbyWidget.h"
+#include "UnrealClient.h"
+#include "Widgets/SWeakWidget.h"
 
 AGeoPlayerController::AGeoPlayerController()
 {
@@ -23,17 +30,77 @@ void AGeoPlayerController::BeginPlay()
 		bBot = FParse::Param(FCommandLine::Get(), TEXT("geobot"));
 		FParse::Value(FCommandLine::Get(), TEXT("-geogo="), BotGoMgrs);
 		FParse::Value(FCommandLine::Get(), TEXT("-geoshot="), BotShotDelay);
+		FParse::Value(FCommandLine::Get(), TEXT("-geohoststart="), BotHostStartAt);
+		bBotStartTry = FParse::Param(FCommandLine::Get(), TEXT("geostarttry"));
+		FParse::Value(FCommandLine::Get(), TEXT("-geolobbyshot="), BotLobbyShotAt);
 		BotRandom.Initialize(static_cast<int32>(FPlatformProcess::GetCurrentProcessId()));
 	}
+}
+
+void AGeoPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	HideLobbyScreen();
+	Super::EndPlay(EndPlayReason);
 }
 
 void AGeoPlayerController::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (bBot && IsLocalController())
+	if (!IsLocalController())
+	{
+		return;
+	}
+	// The controller survives seamless travel, so the screen follows the map rather than BeginPlay.
+	UpdateLobbyScreen();
+	if (bBot)
 	{
 		TickBot(DeltaSeconds);
 	}
+}
+
+void AGeoPlayerController::UpdateLobbyScreen()
+{
+	const bool bInLobby = GetWorld() && GetWorld()->GetGameState<AGeoLobbyGameState>() != nullptr;
+	const bool bCanShow = FApp::CanEverRender() && GEngine && GEngine->GameViewport;
+	if (bInLobby && bCanShow && !LobbyWidget.IsValid())
+	{
+		ShowLobbyScreen();
+	}
+	else if (!bInLobby && LobbyWidget.IsValid())
+	{
+		HideLobbyScreen();
+	}
+}
+
+void AGeoPlayerController::ShowLobbyScreen()
+{
+	LobbyMessage.Reset();
+	LobbyWidget = SNew(SGeoLobbyWidget).Owner(this);
+	LobbyViewportContent = SNew(SWeakWidget).PossiblyNullContent(LobbyWidget);
+	GEngine->GameViewport->AddViewportWidgetContent(LobbyViewportContent.ToSharedRef(), 10);
+	SetShowMouseCursor(true);
+	FInputModeGameAndUI Mode;
+	Mode.SetWidgetToFocus(LobbyWidget);
+	Mode.SetHideCursorDuringCapture(false);
+	SetInputMode(Mode);
+	UE_LOG(LogGeoSync, Log, TEXT("Lobby screen shown"));
+}
+
+void AGeoPlayerController::HideLobbyScreen()
+{
+	if (!LobbyWidget.IsValid())
+	{
+		return;
+	}
+	if (GEngine && GEngine->GameViewport && LobbyViewportContent.IsValid())
+	{
+		GEngine->GameViewport->RemoveViewportWidgetContent(LobbyViewportContent.ToSharedRef());
+	}
+	LobbyViewportContent.Reset();
+	LobbyWidget.Reset();
+	SetShowMouseCursor(false);
+	SetInputMode(FInputModeGameOnly());
+	UE_LOG(LogGeoSync, Log, TEXT("Lobby screen closed"));
 }
 
 void AGeoPlayerController::TickBot(float DeltaSeconds)
@@ -42,6 +109,11 @@ void AGeoPlayerController::TickBot(float DeltaSeconds)
 	{
 		bBotReadySent = true;
 		ServerSetReady(true);
+	}
+	if (GetWorld()->GetGameState<AGeoLobbyGameState>())
+	{
+		TickBotLobby(DeltaSeconds);
+		return;
 	}
 	APawn* MyPawn = GetPawn();
 	if (!MyPawn)
@@ -77,6 +149,44 @@ void AGeoPlayerController::TickBot(float DeltaSeconds)
 	MyPawn->AddMovementInput(BotDirection, 1.f);
 }
 
+void AGeoPlayerController::TickBotLobby(float DeltaSeconds)
+{
+	const AGeoLobbyGameState* Lobby = GetWorld()->GetGameState<AGeoLobbyGameState>();
+	const AGeoPlayerState* Me = GetPlayerState<AGeoPlayerState>();
+	if (!Lobby || !Me || Me->GetJoinOrder() <= 0 || Lobby->IsStarting())
+	{
+		return;
+	}
+	const int32 Listed = Lobby->PlayerArray.Num();
+	if (BotHostStartAt > 0 && !bBotStartSent && Me->IsHost() && Listed >= BotHostStartAt)
+	{
+		BotHostStartWait = BotHostStartWait < 0.f ? 5.f : BotHostStartWait - DeltaSeconds;
+		if (BotHostStartWait <= 0.f)
+		{
+			bBotStartSent = true;
+			UE_LOG(LogGeoSync, Display, TEXT("Bot: host presses Start with %d players"), Listed);
+			RequestStart();
+		}
+	}
+	if (bBotStartTry && !bBotStartSent && !Me->IsHost())
+	{
+		bBotStartSent = true;
+		UE_LOG(LogGeoSync, Display, TEXT("Bot: not host, presses Start anyway"));
+		RequestStart();
+	}
+	if (BotLobbyShotAt > 0 && !bBotLobbyShotTaken && LobbyWidget.IsValid() && LobbyWidget->GetListedCount() >= BotLobbyShotAt)
+	{
+		// One more second so the list and the server's reply have settled on screen.
+		BotLobbyShotWait = BotLobbyShotWait < 0.f ? 1.f : BotLobbyShotWait - DeltaSeconds;
+		if (BotLobbyShotWait <= 0.f)
+		{
+			bBotLobbyShotTaken = true;
+			FScreenshotRequest::RequestScreenshot(FString(), true, true);
+			UE_LOG(LogGeoSync, Display, TEXT("Bot: lobby screenshot with %d players listed"), LobbyWidget->GetListedCount());
+		}
+	}
+}
+
 void AGeoPlayerController::GeoReady()
 {
 	ServerSetReady(true);
@@ -84,7 +194,19 @@ void AGeoPlayerController::GeoReady()
 
 void AGeoPlayerController::GeoStart()
 {
-	ServerForceStart();
+	RequestStart();
+}
+
+void AGeoPlayerController::ToggleReady()
+{
+	const AGeoPlayerState* GPS = GetPlayerState<AGeoPlayerState>();
+	ServerSetReady(!(GPS && GPS->IsReady()));
+}
+
+void AGeoPlayerController::RequestStart()
+{
+	LobbyMessage.Reset();
+	ServerRequestStart();
 }
 
 void AGeoPlayerController::GeoGo(const FString& Mgrs)
@@ -110,13 +232,26 @@ void AGeoPlayerController::ServerSetReady_Implementation(bool bReady)
 	}
 }
 
-void AGeoPlayerController::ServerForceStart_Implementation()
+void AGeoPlayerController::ServerRequestStart_Implementation()
 {
-	// Test and operator command. A real deployment would check an operator role here.
-	if (AGeoLobbyGameMode* Lobby = GetWorld()->GetAuthGameMode<AGeoLobbyGameMode>())
+	AGeoLobbyGameMode* Lobby = GetWorld()->GetAuthGameMode<AGeoLobbyGameMode>();
+	if (!Lobby)
 	{
-		Lobby->ForceStart(FString::Printf(TEXT("forced by %s"), PlayerState ? *PlayerState->GetPlayerName() : TEXT("?")));
+		ClientReport(TEXT("시작은 대기실에서만 할 수 있습니다."));
+		return;
 	}
+	FString Refusal;
+	if (!Lobby->RequestStart(this, Refusal))
+	{
+		ClientLobbyMessage(Refusal);
+	}
+}
+
+void AGeoPlayerController::ClientLobbyMessage_Implementation(const FString& Message)
+{
+	LobbyMessage = Message;
+	ClientMessage(Message);
+	UE_LOG(LogGeoSync, Display, TEXT("Lobby: %s"), *Message);
 }
 
 void AGeoPlayerController::ServerMoveToMgrs_Implementation(const FString& Mgrs)

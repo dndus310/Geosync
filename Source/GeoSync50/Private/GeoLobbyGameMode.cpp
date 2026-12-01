@@ -3,6 +3,7 @@
 #include "Engine/World.h"
 #include "GameFramework/GameSession.h"
 #include "GameFramework/GameStateBase.h"
+#include "GeoLobbyGameState.h"
 #include "GeoPlayerController.h"
 #include "GeoPlayerState.h"
 #include "GeoSyncLog.h"
@@ -14,6 +15,7 @@ AGeoLobbyGameMode::AGeoLobbyGameMode()
 {
 	PlayerStateClass = AGeoPlayerState::StaticClass();
 	PlayerControllerClass = AGeoPlayerController::StaticClass();
+	GameStateClass = AGeoLobbyGameState::StaticClass();
 	DefaultPawnClass = nullptr;
 	bStartPlayersAsSpectators = true;
 	bUseSeamlessTravel = true;
@@ -31,6 +33,15 @@ void AGeoLobbyGameMode::InitGame(const FString& MapName, const FString& Options,
 		GameSession ? GameSession->MaxPlayers : -1, PlayersToStart, LobbyTimeoutSeconds, *Settings.WorldMap);
 }
 
+void AGeoLobbyGameMode::InitGameState()
+{
+	Super::InitGameState();
+	if (AGeoLobbyGameState* Lobby = GetGameState<AGeoLobbyGameState>())
+	{
+		Lobby->SetRules(GameSession ? GameSession->MaxPlayers : 50, PlayersToStart);
+	}
+}
+
 void AGeoLobbyGameMode::BeginPlay()
 {
 	Super::BeginPlay();
@@ -44,20 +55,84 @@ void AGeoLobbyGameMode::PostLogin(APlayerController* NewPlayer)
 	{
 		FirstLoginTime = GetWorld()->GetTimeSeconds();
 	}
+	AGeoPlayerState* GPS = NewPlayer ? NewPlayer->GetPlayerState<AGeoPlayerState>() : nullptr;
+	if (GPS)
+	{
+		GPS->SetJoinOrder(++JoinCounter);
+		if (!FindHost())
+		{
+			MakeHost(GPS);
+		}
+	}
 	UE_LOG(LogGeoSync, Log, TEXT("Lobby: join %s (%d/%d)"),
-		NewPlayer && NewPlayer->PlayerState ? *NewPlayer->PlayerState->GetPlayerName() : TEXT("?"),
-		GetNumPlayers(), GameSession ? GameSession->MaxPlayers : -1);
+		GPS ? *GPS->GetPlayerName() : TEXT("?"), GetNumPlayers(), GameSession ? GameSession->MaxPlayers : -1);
 }
 
 void AGeoLobbyGameMode::Logout(AController* Exiting)
 {
+	// The leaving player's state is still in PlayerArray here: hand the host role on before it goes.
+	AGeoPlayerState* Leaving = Exiting ? Exiting->GetPlayerState<AGeoPlayerState>() : nullptr;
+	if (Leaving && Leaving->IsHost() && GameState && !bTravelStarted)
+	{
+		Leaving->SetHost(false);
+		AGeoPlayerState* Next = nullptr;
+		for (APlayerState* PS : GameState->PlayerArray)
+		{
+			AGeoPlayerState* GPS = Cast<AGeoPlayerState>(PS);
+			if (GPS && GPS != Leaving && GPS->GetJoinOrder() > 0 && (!Next || GPS->GetJoinOrder() < Next->GetJoinOrder()))
+			{
+				Next = GPS;
+			}
+		}
+		if (Next)
+		{
+			MakeHost(Next);
+		}
+	}
 	Super::Logout(Exiting);
 	UE_LOG(LogGeoSync, Log, TEXT("Lobby: leave (%d left)"), GetNumPlayers());
 }
 
-void AGeoLobbyGameMode::ForceStart(const FString& Reason)
+AGeoPlayerState* AGeoLobbyGameMode::FindHost() const
 {
-	StartTravel(Reason);
+	if (GameState)
+	{
+		for (APlayerState* PS : GameState->PlayerArray)
+		{
+			AGeoPlayerState* GPS = Cast<AGeoPlayerState>(PS);
+			if (GPS && GPS->IsHost())
+			{
+				return GPS;
+			}
+		}
+	}
+	return nullptr;
+}
+
+void AGeoLobbyGameMode::MakeHost(AGeoPlayerState* NewHost)
+{
+	NewHost->SetHost(true);
+	UE_LOG(LogGeoSync, Log, TEXT("Lobby: host %s (join order %d)"), *NewHost->GetPlayerName(), NewHost->GetJoinOrder());
+}
+
+bool AGeoLobbyGameMode::RequestStart(APlayerController* Requester, FString& OutRefusal)
+{
+	const AGeoPlayerState* GPS = Requester ? Requester->GetPlayerState<AGeoPlayerState>() : nullptr;
+	const FString Name = GPS ? GPS->GetPlayerName() : FString(TEXT("?"));
+	if (bTravelStarted)
+	{
+		OutRefusal = TEXT("이미 필드로 이동하는 중입니다.");
+		return false;
+	}
+	if (!GPS || !GPS->IsHost())
+	{
+		const AGeoPlayerState* Host = FindHost();
+		UE_LOG(LogGeoSync, Log, TEXT("Lobby: start refused for %s (not host; host is %s)"), *Name, Host ? *Host->GetPlayerName() : TEXT("none"));
+		OutRefusal = TEXT("방장만 시작할 수 있습니다.");
+		return false;
+	}
+	StartTravel(FString::Printf(TEXT("started by host %s"), *Name));
+	return true;
 }
 
 void AGeoLobbyGameMode::CheckStart()
@@ -96,6 +171,10 @@ void AGeoLobbyGameMode::StartTravel(const FString& Reason)
 	}
 	bTravelStarted = true;
 	GetWorldTimerManager().ClearTimer(CheckTimer);
+	if (AGeoLobbyGameState* Lobby = GetGameState<AGeoLobbyGameState>())
+	{
+		Lobby->SetStarting();
+	}
 	// Carry the session limit along, so a test run with ?MaxPlayers=N keeps it on the world map.
 	const FString Url = FString::Printf(TEXT("%s?MaxPlayers=%d"), *UGeoSyncSettings::Get().WorldMap, GameSession ? GameSession->MaxPlayers : 50);
 	UE_LOG(LogGeoSync, Log, TEXT("Lobby: travel to %s (%s, %d players)"), *Url, *Reason, GetNumPlayers());

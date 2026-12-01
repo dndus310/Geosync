@@ -8,6 +8,11 @@ MGRS fixes it receives. Afterwards Tools/compare_mgrs_logs.py checks they all ag
 
 -ClientExe runs the clients from a packaged build (Packaged\Windows\GeoSync50.exe) instead of the
 editor; the server stays UnrealEditor.exe -server.
+
+-HostStart tests the host's Start instead of the automatic start: the server waits for MaxPlayers
+(StartPlayers = MaxPlayers, so keep MaxPlayers above Bots), the host bot presses Start once all bots
+are listed, and the last bot, not the host, presses Start first and must be refused.
+-LobbyShot (with -ShotClient) screenshots the rendering client's lobby screen once all bots are listed.
 #>
 param(
 	[int]$Bots = 8,
@@ -23,7 +28,10 @@ param(
 	[string]$ClientExe = "",       # packaged client, e.g. Packaged\Windows\GeoSync50.exe
 	[int]$MinFreeMB = 0,           # stop starting clients when available memory drops below this
 	[int]$LobbyTimeout = 0,        # lobby leaves this many seconds after the first login (with whoever joined)
-	[int]$BotMaxFps = 30           # frame cap for headless bots (uncapped, 50 of them starve each other's startup)
+	[int]$BotMaxFps = 30,          # frame cap for headless bots (uncapped, 50 of them starve each other's startup)
+	[switch]$HostStart,            # the host bot starts the travel; a non-host bot tries first and is refused
+	[switch]$LobbyShot,            # the rendering client screenshots its lobby screen
+	[int]$ShotIndex = 1            # which bot renders (1: the host; with -HostStart, -ShotIndex = Bots shows a guest)
 )
 
 $ErrorActionPreference = "Stop"
@@ -31,7 +39,7 @@ $Project = Resolve-Path (Join-Path $PSScriptRoot "..\GeoSync50.uproject")
 $Run = Join-Path $PSScriptRoot ("..\Saved\Sessions\" + (Get-Date -Format "yyyyMMdd-HHmmss"))
 New-Item -ItemType Directory -Force $Run | Out-Null
 $Run = Resolve-Path $Run
-if ($StartPlayers -lt 0) { $StartPlayers = $Bots }
+if ($StartPlayers -lt 0) { $StartPlayers = if ($HostStart) { $MaxPlayers } else { $Bots } }
 # A packaged client keeps its logs and screenshots under <exe folder>\GeoSync50\Saved.
 $ClientSaved = $null
 if ($ClientExe) {
@@ -67,6 +75,7 @@ if ($ShotClient) {
 $serverArgs = @("`"$Project`"", "/Game/Maps/L_Lobby?StartPlayers=${StartPlayers}?MaxPlayers=${MaxPlayers}?LobbyTimeout=${LobbyTimeout}", "-server", "-port=$Port",
 	"-log", "-unattended", "-nosplash", "-abslog=`"$Run\server.log`"")
 $server = Start-Process -FilePath $Engine -ArgumentList $serverArgs -PassThru -WindowStyle Minimized
+$serverStart = Get-Date  # kept apart: an exited process no longer reports its StartTime
 "server pid $($server.Id)"
 Start-Sleep -Seconds 25
 
@@ -77,7 +86,7 @@ $stoppedForMemory = $false
 $total = $Bots + $ExtraClients
 for ($i = 1; $i -le $total; $i++) {
 	$free = Get-FreeMB
-	$timeline += @{ clients = $clients.Count; free_mb = $free; t = [math]::Round(((Get-Date) - $server.StartTime).TotalSeconds) }
+	$timeline += @{ clients = $clients.Count; free_mb = $free; t = [math]::Round(((Get-Date) - $serverStart).TotalSeconds) }
 	if ($MinFreeMB -gt 0 -and $free -lt $MinFreeMB) {
 		"stopping at $($clients.Count) clients: $free MB available (< $MinFreeMB)"
 		$stoppedForMemory = $true
@@ -86,12 +95,17 @@ for ($i = 1; $i -le $total; $i++) {
 	# The rendering client is bot 1: it starts slowest (shaders), so it goes first. Extra clients go last,
 	# after the bots have had time to join, so they are the ones refused.
 	if ($i -eq $Bots + 1) { Start-Sleep -Seconds 15 }
-	$render = $ShotClient -and $i -eq 1
+	$render = $ShotClient -and $i -eq $ShotIndex
 	$clientArgs = @("127.0.0.1:$Port", "-nosound", "-geobot", "-geomgrslog",
 		"-unattended", "-nosplash", "-abslog=`"$Run\client$i.log`"", "-NAME=Bot$i")
+	if ($HostStart -and $i -le $Bots) {
+		$clientArgs += "-geohoststart=$Bots"
+		if ($i -eq $Bots) { $clientArgs += "-geostarttry" }
+	}
 	if ($render) {
 		$clientArgs += @("-windowed", "-ResX=1600", "-ResY=900", "-geoshot=25", "-geotiles=http://127.0.0.1:$TilePort/tileset.json")
 		if ($ShotGo) { $clientArgs += "-geogo=$ShotGo" }
+		if ($LobbyShot) { $clientArgs += "-geolobbyshot=$Bots" }
 	} else {
 		$clientArgs += "-nullrhi"
 		if ($BotMaxFps -gt 0) { $clientArgs += "-ExecCmds=`"t.MaxFPS $BotMaxFps`"" }
@@ -105,19 +119,27 @@ for ($i = 1; $i -le $total; $i++) {
 }
 "started $($clients.Count) clients"
 
-$cpu0 = (Get-Process -Id $server.Id).TotalProcessorTime.TotalSeconds
+$cpu0 = if ($server.HasExited) { 0 } else { $server.TotalProcessorTime.TotalSeconds }
 $wall0 = Get-Date
-Start-Sleep -Seconds $Seconds
+# Wait, but stop early if the server goes away (its console window closed, a crash): the rest still cleans up.
+$deadline = (Get-Date).AddSeconds($Seconds)
+while ((Get-Date) -lt $deadline -and -not $server.HasExited) { Start-Sleep -Seconds 1 }
 
 # Memory snapshot before shutdown (to judge how many bots one PC can host).
-$sp = Get-Process -Id $server.Id
-$mem = @{ server_mb = [math]::Round($sp.WorkingSet64 / 1MB); server_private_mb = [math]::Round($sp.PrivateMemorySize64 / 1MB) }
-# Server CPU over the measured window, in percent of one core.
-$mem.server_cpu_pct_of_core = [math]::Round(100 * ($sp.TotalProcessorTime.TotalSeconds - $cpu0) / ((Get-Date) - $wall0).TotalSeconds)
+$mem = @{ server_exited_early = $server.HasExited }
+if (-not $server.HasExited) {
+	$server.Refresh()
+	$mem.server_mb = [math]::Round($server.WorkingSet64 / 1MB)
+	$mem.server_private_mb = [math]::Round($server.PrivateMemorySize64 / 1MB)
+	# Server CPU over the measured window, in percent of one core.
+	$mem.server_cpu_pct_of_core = [math]::Round(100 * ($server.TotalProcessorTime.TotalSeconds - $cpu0) / ((Get-Date) - $wall0).TotalSeconds)
+} else {
+	"server exited before the end of the session (exit code $($server.ExitCode)); see server.log"
+}
 $alive = $clients | Where-Object { -not $_.HasExited }
 if ($alive) {
-	$ws = $alive | ForEach-Object { (Get-Process -Id $_.Id).WorkingSet64 / 1MB }
-	$pv = $alive | ForEach-Object { (Get-Process -Id $_.Id).PrivateMemorySize64 / 1MB }
+	$ws = $alive | ForEach-Object { $_.Refresh(); $_.WorkingSet64 / 1MB }
+	$pv = $alive | ForEach-Object { $_.PrivateMemorySize64 / 1MB }
 	$mem.client_mb_avg = [math]::Round(($ws | Measure-Object -Average).Average)
 	$mem.client_mb_median = [math]::Round(($ws | Sort-Object)[[int]($ws.Count / 2)])
 	$mem.client_private_mb_median = [math]::Round(($pv | Sort-Object)[[int]($pv.Count / 2)])
@@ -132,7 +154,7 @@ $mem | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 "$Run\memory.json"
 foreach ($p in $clients + $server + @($tileServer | Where-Object { $_ })) { if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force } }
 Start-Sleep -Seconds 2
 
-$since = $server.StartTime
+$since = $serverStart
 Get-ChildItem $Logs -Filter "mgrs-*.jsonl" | Where-Object { $_.CreationTime -ge $since } | Copy-Item -Destination $Run
 if ($ClientSaved) { Get-ChildItem (Join-Path $ClientSaved "Logs") -Filter "mgrs-*.jsonl" | Where-Object { $_.CreationTime -ge $since } | Copy-Item -Destination $Run }
 & python -I (Join-Path $PSScriptRoot "compare_mgrs_logs.py") $Run
@@ -142,6 +164,6 @@ if ((Test-Path $venv) -and (Test-Path (Join-Path (Split-Path $Project) "Saved\Te
 }
 $shots = if ($ClientSaved) { Join-Path $ClientSaved "Screenshots" } else { Join-Path (Split-Path $Project) "Saved\Screenshots" }
 if ($ShotClient -and (Test-Path $shots)) {
-	Get-ChildItem $shots -Recurse -Filter *.png | Where-Object { $_.LastWriteTime -gt $server.StartTime } | Copy-Item -Destination $Run
+	Get-ChildItem $shots -Recurse -Filter *.png | Where-Object { $_.LastWriteTime -gt $serverStart } | Copy-Item -Destination $Run
 }
 "run folder: $Run"

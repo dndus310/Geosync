@@ -38,8 +38,15 @@ def main(run):
         "seamless_travel_done": len(re.findall(r"SeamlessTravel finished in", server_log)),
         "network_failures": len(re.findall(r"NetworkFailure", server_log)),
         "world_origin_logged": "World: origin" in server_log,
+        # Host role: who got it (first login, then whoever is next when the host leaves), refused starts.
+        "host": re.findall(r"Lobby: host (\S+)", server_log),
+        "start_refused": re.findall(r"Lobby: start refused for (\S+)", server_log),
         "errors": len(re.findall(r"^.*Error:", server_log, re.M)),
     }
+    started_by = re.findall(r"Lobby: travel to .+\(started by host (\S+),", server_log)
+    lobby["started_by_host"] = started_by[0] if started_by else None
+    # A host start must come from whoever held the role then, and nobody else's start may have gone through.
+    lobby["host_start_ok"] = (started_by[0] == lobby["host"][-1] and started_by[0] not in lobby["start_refused"]) if started_by else None
 
     server_fixes = {}
     for path in glob.glob(os.path.join(run, "mgrs-server-*.jsonl")):

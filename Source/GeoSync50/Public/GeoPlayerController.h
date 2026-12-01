@@ -4,19 +4,28 @@
 #include "GameFramework/PlayerController.h"
 #include "GeoPlayerController.generated.h"
 
+class SGeoLobbyWidget;
+class SWidget;
+
 /**
- * Lobby readiness, MGRS commands, and the test bot.
+ * Lobby screen and requests, MGRS commands, and the test bot.
+ *
+ * On a client that renders, the lobby map shows the lobby screen (SGeoLobbyWidget): the waiting list,
+ * Ready for everyone, Start for the host. It goes away by itself when the travel reaches the field.
  *
  * Console commands (local player):
- *   GeoReady            mark ready in the lobby
- *   GeoStart            start the travel now (test / operator)
+ *   GeoReady            mark ready in the lobby (the lobby screen's Ready button toggles it)
+ *   GeoStart            start the travel now; host only (the lobby screen's Start button)
  *   GeoGo <MGRS>        move your character to an MGRS reference on the ground
  *   GeoWhere            print your server-computed MGRS
  *
  * Started with -geobot, the client readies itself in the lobby and wanders on the world map.
- * Test options for a bot: -geogo=<MGRS> runs GeoGo once 3 s after it has a character;
- * -geoshot=<seconds> stops wandering and, that long after it has a character, takes four
- * screenshots looking north, east, south and west, slightly down (Saved/Screenshots).
+ * Test options for a bot:
+ *   -geogo=<MGRS>         GeoGo once, 3 s after it has a character
+ *   -geoshot=<seconds>    no wandering; four screenshots (N, E, S, W) that long after it has a character
+ *   -geohoststart=<N>     if this bot is the host: press Start 5 s after N players are in the lobby
+ *   -geostarttry          if this bot is not the host: press Start once (the server must refuse)
+ *   -geolobbyshot=<N>     screenshot of the lobby screen (with UI) once N players are listed
  */
 UCLASS()
 class GEOSYNC50_API AGeoPlayerController : public APlayerController
@@ -27,6 +36,7 @@ public:
 	AGeoPlayerController();
 
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaSeconds) override;
 
 	UFUNCTION(Exec)
@@ -41,12 +51,21 @@ public:
 	UFUNCTION(Exec)
 	void GeoWhere();
 
+	/** Lobby screen: flip this player's ready flag. */
+	void ToggleReady();
+
+	/** Lobby screen and GeoStart: ask the server to start; it accepts only from the host. */
+	void RequestStart();
+
+	/** Last message from the server about a lobby request (e.g. why a start was refused). */
+	const FString& GetLobbyMessage() const { return LobbyMessage; }
+
 protected:
 	UFUNCTION(Server, Reliable)
 	void ServerSetReady(bool bReady);
 
 	UFUNCTION(Server, Reliable)
-	void ServerForceStart();
+	void ServerRequestStart();
 
 	UFUNCTION(Server, Reliable)
 	void ServerMoveToMgrs(const FString& Mgrs);
@@ -54,8 +73,19 @@ protected:
 	UFUNCTION(Client, Reliable)
 	void ClientReport(const FString& Message);
 
+	UFUNCTION(Client, Reliable)
+	void ClientLobbyMessage(const FString& Message);
+
 private:
+	void UpdateLobbyScreen();
+	void ShowLobbyScreen();
+	void HideLobbyScreen();
 	void TickBot(float DeltaSeconds);
+	void TickBotLobby(float DeltaSeconds);
+
+	TSharedPtr<SGeoLobbyWidget> LobbyWidget;
+	TSharedPtr<SWidget> LobbyViewportContent;
+	FString LobbyMessage;
 
 	bool bBot = false;
 	bool bBotReadySent = false;
@@ -66,4 +96,11 @@ private:
 	float BotTurnIn = 0.f;
 	FVector BotDirection = FVector::ForwardVector;
 	FRandomStream BotRandom;
+	int32 BotHostStartAt = 0;
+	float BotHostStartWait = -1.f;
+	bool bBotStartTry = false;
+	bool bBotStartSent = false;
+	int32 BotLobbyShotAt = 0;
+	float BotLobbyShotWait = -1.f;
+	bool bBotLobbyShotTaken = false;
 };
