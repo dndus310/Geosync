@@ -18,3 +18,4 @@ __pycache__/
 
 # Packaged builds (RunUAT BuildCookRun -archivedirectory)
 Packaged/
+Build/Windows/FileOpenOrder/
