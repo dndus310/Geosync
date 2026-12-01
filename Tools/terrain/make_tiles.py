@@ -70,18 +70,16 @@ class OrthoSampler:
         from pyproj import CRS, Transformer
         with rasterio.open(path) as ds:
             bands = [1, 2, 3] if ds.count >= 3 else [1, 1, 1]
-            self.data = np.stack([ds.read(b) for b in bands], -1).astype(np.float64)
-            if ds.dtypes[0] == "uint8":
-                self.data /= 255.0
-            else:
-                self.data /= max(float(self.data.max()), 1.0)
+            # Kept in the file's type (a 1 m orthophoto of the region is about 1.5 GB as bytes, 8x that as floats).
+            self.data = np.stack([ds.read(b) for b in bands], -1)
+            self.scale = 1.0 / (255.0 if ds.dtypes[0] == "uint8" else max(float(self.data.max()), 1.0))
             self.inv = ~ds.transform
             self.to_src = Transformer.from_crs(CRS.from_epsg(4326), CRS.from_user_input(ds.crs.to_wkt()), always_xy=True)
 
     def sample(self, lon, lat):
         x, y = self.to_src.transform(lon, lat)
         col, row = self.inv * (np.asarray(x), np.asarray(y))
-        return bilinear(self.data, row - 0.5, col - 0.5)
+        return bilinear(self.data, row - 0.5, col - 0.5) * self.scale
 
 
 def write_glb(path, positions, normals, uvs, indices, jpeg, translation):

@@ -55,6 +55,7 @@ powershell -File Tools\run_session.ps1 -Bots 8 -MaxPlayers 8 -ExtraClients 1 -Se
 
 | 검사 | 내용 |
 | --- | --- |
+| P-1~P-5 (`test_prepare_ngii.py`) | 국토지리정보원식 도엽 파일을 합치고 자른 결과가 원래 격자와 같은지, 좌표계 추정, 지역 밖 도엽 건너뛰기 |
 | T-1~T-4 (`verify_tiles.py`) | 타일 정점이 DEM+지오이드 면 위에 있는지, 굽기 격자와 같은지, 경계 영역이 부모 안에 있는지, ENU 계산이 pyproj와 같은지 |
 | `landscape_check.json` (`import_terrain.py`) | 랜드스케이프 충돌 높이와 굽기 결과(정점, 칸 안의 삼각형) |
 | Cesium 좌표 (`verify_cesium_frame.py`) | GeoMgrs와 Cesium 변환 차이. 원점이 타원체 위 52 m라서 Cesium Native의 위쪽 축이 2.6e-8 rad 기울어, 5 km에서 0.13 mm 차이가 납니다(허용 1 mm). |
@@ -84,12 +85,31 @@ Tools\.venv\Scripts\python.exe Tools\terrain\verify_tiles.py
 python Tools\terrain\serve_tiles.py --port 8080
 ```
 
-국토지리정보원 자료로 바꿀 때는 받은 파일을 그대로 넘깁니다. 좌표계는 GDAL이 읽어 변환합니다.
+### 국토지리정보원 자료로 바꾸기
+
+국토정보플랫폼(map.ngii.go.kr, 로그인 필요)에서 지역(경도 126.910~127.046, 위도 37.512~37.621, 여유 1 km 포함)에 걸치는 도엽을 받아, 압축을 풀지 않은 채 아래 폴더에 넣습니다.
+
+| 폴더 | 넣을 것 | 형식 |
+| --- | --- | --- |
+| `Saved/Terrain/ngii_in/dem` | 수치표고모델(공개DEM) | `.img`, `.tif`, `.asc`, `x y z` 텍스트, 또는 이것들이 든 `.zip` |
+| `Saved/Terrain/ngii_in/ortho` | 정사영상(선택) | `.tif` + `.tfw`, 또는 `.zip` |
+| `Saved/Terrain/ngii_in/geoid` | KNGeoid 격자(선택. 없으면 EGM2008) | GeoTIFF, `.isg`, `.gtx`, `위도 경도 N` 텍스트 |
 
 ```powershell
-Tools\.venv\Scripts\python.exe Tools\terrain\bake_terrain.py --dem <NGII_DEM.tif> --geoid <KNGeoid24_격자.tif> --quads 2016 --set-origin-height
-Tools\.venv\Scripts\python.exe Tools\terrain\make_tiles.py --ortho <NGII_정사영상.tif> --tex 512
+# 도엽을 합쳐 지역만 잘라 Saved/Terrain/ngii/에 dem.tif, ortho.tif, geoid.tif를 만들고, 다음 명령을 출력합니다.
+Tools\.venv\Scripts\python.exe Tools\terrain\prepare_ngii.py
+Tools\.venv\Scripts\python.exe Tools\terrain\bake_terrain.py --dem Saved\Terrain\ngii\dem.tif --geoid Saved\Terrain\ngii\geoid.tif --quads 2016 --set-origin-height
+Tools\.venv\Scripts\python.exe Tools\terrain\make_tiles.py --ortho Saved\Terrain\ngii\ortho.tif --tex 512
+Tools\.venv\Scripts\python.exe Tools\terrain\verify_tiles.py
+# 그다음 위 4번(import_terrain.py)으로 맵의 충돌 랜드스케이프를 다시 만듭니다.
 ```
+
+- 좌표계가 없는 파일(`.tfw`만 있는 영상, 좌표계 정보가 없는 `.img`)은 국내 좌표계(EPSG:5186, 5179, 5181, 5174, 5185, 5187, 5188, UTM 52N, 경위도)를 차례로 대 보고 지역 안에 놓이는 첫 좌표계를 씁니다. 둘 이상이 맞으면(5181과 5174는 수백 m 차이) `prepare.json`에 적으니, 자료 설명서의 좌표계를 `--dem-crs`·`--ortho-crs`로 넘깁니다.
+- `x y z` 텍스트는 북쪽 좌표가 먼저 오는 순서도 알아봅니다.
+- 지역 밖 도엽은 건너뛰고, DEM이 지역을 다 덮지 못하면 빠진 쪽(북·남·동·서)을 알려 주고 멈춥니다.
+- DEM 높이가 대체 자료보다 지오이드 높이만큼 높으면 타원체고로 보고 경고합니다(그때는 `--dem-ellipsoidal`로 굽습니다).
+- 정사영상은 `--ortho-res`(기본 1 m)로 줄여 합칩니다. 타일의 텍스처 한 칸이 약 0.6~1.2 m라 그보다 세밀한 원본은 쓰이지 않습니다.
+- 검증: `test_prepare_ngii.py`가 대체 자료로 국토지리정보원식 파일(좌표계 없는 `.img`·`.asc`, 북쪽 좌표 먼저인 텍스트, 경계에 -9999가 든 도엽, `.tfw` 영상, 압축 파일, 지역 밖 도엽, 텍스트 지오이드)을 만들어 합친 결과가 원래 격자와 같은지(P-1~P-5) 보고, 굽기·타일·T-1~T-4까지 돌립니다.
 
 - 격자: 기본 1008칸(약 9.9 m 간격, 1009×1009 정점)입니다. 5 m DEM에는 `--quads 2016`(약 5 m)을 씁니다.
 - 높이: DEM 값은 정표고(지오이드 기준)로 보고 지오이드 높이 N을 더해 타원체고로 바꿉니다. 서버가 MGRS와 함께 보내는 고도는 타원체고에서 지역 평균 N(`GeoidUndulationM`)을 뺀 값입니다.
