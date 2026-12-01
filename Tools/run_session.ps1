@@ -13,6 +13,9 @@ editor; the server stays UnrealEditor.exe -server.
 (StartPlayers = MaxPlayers, so keep MaxPlayers above Bots), the host bot presses Start once all bots
 are listed, and the last bot, not the host, presses Start first and must be refused.
 -LobbyShot (with -ShotClient) screenshots the rendering client's lobby screen once all bots are listed.
+-HostLeave (with -HostStart) tests the handover: the host (bot 1) quits once all bots are listed, the
+next in join order must become host and start with the remaining bots. With -ShotClient -ShotIndex 2
+the new host screenshots its lobby screen right after the handover.
 #>
 param(
 	[int]$Bots = 8,
@@ -31,7 +34,8 @@ param(
 	[int]$BotMaxFps = 30,          # frame cap for headless bots (uncapped, 50 of them starve each other's startup)
 	[switch]$HostStart,            # the host bot starts the travel; a non-host bot tries first and is refused
 	[switch]$LobbyShot,            # the rendering client screenshots its lobby screen
-	[int]$ShotIndex = 1            # which bot renders (1: the host; with -HostStart, -ShotIndex = Bots shows a guest)
+	[int]$ShotIndex = 1,           # which bot renders (1: the host; with -HostStart, -ShotIndex = Bots shows a guest)
+	[switch]$HostLeave             # with -HostStart: the host quits in the lobby and the next player takes over
 )
 
 $ErrorActionPreference = "Stop"
@@ -99,13 +103,20 @@ for ($i = 1; $i -le $total; $i++) {
 	$clientArgs = @("127.0.0.1:$Port", "-nosound", "-geobot", "-geomgrslog",
 		"-unattended", "-nosplash", "-abslog=`"$Run\client$i.log`"", "-NAME=Bot$i")
 	if ($HostStart -and $i -le $Bots) {
-		$clientArgs += "-geohoststart=$Bots"
+		if ($HostLeave -and $i -eq 1) {
+			$clientArgs += "-geohostleave=$Bots"          # the first host quits once everyone is listed
+		} elseif ($HostLeave) {
+			$clientArgs += "-geohoststart=$($Bots - 1)"   # whoever inherits the role starts with the rest
+		} else {
+			$clientArgs += "-geohoststart=$Bots"
+		}
 		if ($i -eq $Bots) { $clientArgs += "-geostarttry" }
 	}
 	if ($render) {
 		$clientArgs += @("-windowed", "-ResX=1600", "-ResY=900", "-geoshot=25", "-geotiles=http://127.0.0.1:$TilePort/tileset.json")
 		if ($ShotGo) { $clientArgs += "-geogo=$ShotGo" }
 		if ($LobbyShot) { $clientArgs += "-geolobbyshot=$Bots" }
+		if ($HostLeave) { $clientArgs += "-geohostshot" }
 	} else {
 		$clientArgs += "-nullrhi"
 		if ($BotMaxFps -gt 0) { $clientArgs += "-ExecCmds=`"t.MaxFPS $BotMaxFps`"" }
@@ -115,7 +126,15 @@ for ($i = 1; $i -le $total; $i++) {
 	$style = if ($render) { "Normal" } else { "Minimized" }
 	$exe = if ($ClientExe) { $ClientExe } else { $Engine }
 	$clients += Start-Process -FilePath $exe -ArgumentList $clientArgs -PassThru -WindowStyle $style
-	Start-Sleep -Milliseconds $(if ($render) { 8000 } else { 1500 })
+	if ($render) {
+		# The rendering client starts slowest (shaders). Wait until it is in the lobby, so its place in the
+		# join order is its place in the start order (the handover test relies on that); at most 90 s.
+		$until = (Get-Date).AddSeconds(90)
+		do { Start-Sleep -Seconds 1 } while ((Get-Date) -lt $until -and
+			-not (Select-String -Path "$Run\client$i.log" -Pattern "Lobby screen shown" -Quiet -ErrorAction SilentlyContinue))
+	} else {
+		Start-Sleep -Milliseconds 1500
+	}
 }
 "started $($clients.Count) clients"
 

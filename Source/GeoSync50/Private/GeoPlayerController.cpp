@@ -33,6 +33,8 @@ void AGeoPlayerController::BeginPlay()
 		FParse::Value(FCommandLine::Get(), TEXT("-geohoststart="), BotHostStartAt);
 		bBotStartTry = FParse::Param(FCommandLine::Get(), TEXT("geostarttry"));
 		FParse::Value(FCommandLine::Get(), TEXT("-geolobbyshot="), BotLobbyShotAt);
+		FParse::Value(FCommandLine::Get(), TEXT("-geohostleave="), BotHostLeaveAt);
+		bBotHostShot = FParse::Param(FCommandLine::Get(), TEXT("geohostshot"));
 		BotRandom.Initialize(static_cast<int32>(FPlatformProcess::GetCurrentProcessId()));
 	}
 }
@@ -158,6 +160,32 @@ void AGeoPlayerController::TickBotLobby(float DeltaSeconds)
 		return;
 	}
 	const int32 Listed = Lobby->PlayerArray.Num();
+	if (BotHostLeaveAt > 0 && Me->IsHost() && Listed >= BotHostLeaveAt)
+	{
+		BotHostLeaveWait = BotHostLeaveWait < 0.f ? 3.f : BotHostLeaveWait - DeltaSeconds;
+		if (BotHostLeaveWait <= 0.f)
+		{
+			BotHostLeaveAt = 0;
+			UE_LOG(LogGeoSync, Display, TEXT("Bot: host leaves the lobby with %d players"), Listed);
+			ConsoleCommand(TEXT("quit"));
+			return;
+		}
+	}
+	if (bBotHostShot && !bBotHostShotTaken && LobbyWidget.IsValid())
+	{
+		bBotSawGuest |= !Me->IsHost();
+		if (bBotSawGuest && Me->IsHost())
+		{
+			// Became host by handover: one second for the screen to show it, then capture.
+			BotHostShotWait = BotHostShotWait < 0.f ? 1.f : BotHostShotWait - DeltaSeconds;
+			if (BotHostShotWait <= 0.f)
+			{
+				bBotHostShotTaken = true;
+				FScreenshotRequest::RequestScreenshot(FString(), true, true);
+				UE_LOG(LogGeoSync, Display, TEXT("Bot: became host by handover, lobby screenshot with %d players listed"), LobbyWidget->GetListedCount());
+			}
+		}
+	}
 	if (BotHostStartAt > 0 && !bBotStartSent && Me->IsHost() && Listed >= BotHostStartAt)
 	{
 		BotHostStartWait = BotHostStartWait < 0.f ? 5.f : BotHostStartWait - DeltaSeconds;

@@ -26,6 +26,8 @@ class SWidget;
  *   -geohoststart=<N>     if this bot is the host: press Start 5 s after N players are in the lobby
  *   -geostarttry          if this bot is not the host: press Start once (the server must refuse)
  *   -geolobbyshot=<N>     screenshot of the lobby screen (with UI) once N players are listed
+ *   -geohostleave=<N>     if this bot is the host: quit the game 3 s after N players are in the lobby
+ *   -geohostshot          screenshot of the lobby screen 1 s after this player becomes host by handover
  */
 UCLASS()
 class GEOSYNC50_API AGeoPlayerController : public APlayerController
@@ -103,4 +105,10 @@ private:
 	int32 BotLobbyShotAt = 0;
 	float BotLobbyShotWait = -1.f;
 	bool bBotLobbyShotTaken = false;
+	int32 BotHostLeaveAt = 0;
+	float BotHostLeaveWait = -1.f;
+	bool bBotHostShot = false;
+	bool bBotSawGuest = false;
+	float BotHostShotWait = -1.f;
+	bool bBotHostShotTaken = false;
 };

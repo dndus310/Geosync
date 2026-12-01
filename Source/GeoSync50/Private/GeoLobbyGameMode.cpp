@@ -89,8 +89,17 @@ void AGeoLobbyGameMode::Logout(AController* Exiting)
 			MakeHost(Next);
 		}
 	}
+	// Count the others: the leaving player's controller and state are still around during Logout.
+	int32 Remaining = 0;
+	if (GameState)
+	{
+		for (APlayerState* PS : GameState->PlayerArray)
+		{
+			Remaining += (PS && (!Exiting || PS != Exiting->PlayerState)) ? 1 : 0;
+		}
+	}
 	Super::Logout(Exiting);
-	UE_LOG(LogGeoSync, Log, TEXT("Lobby: leave (%d left)"), GetNumPlayers());
+	UE_LOG(LogGeoSync, Log, TEXT("Lobby: leave %s (%d left)"), Leaving ? *Leaving->GetPlayerName() : TEXT("?"), Remaining);
 }
 
 AGeoPlayerState* AGeoLobbyGameMode::FindHost() const

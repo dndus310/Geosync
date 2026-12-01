@@ -59,7 +59,7 @@ Packaged\Windows\GeoSync50.exe 127.0.0.1:7777 -windowed -ResX=1280 -ResY=720
 - 방장이 아닌 사람의 시작 요청(콘솔 `GeoStart` 포함)은 서버가 거절하고 화면에 "방장만 시작할 수 있습니다."를 보여 줍니다. 서버 로그에는 `Lobby: start refused for <이름>`이 남습니다.
 - 필드에 도착하면 대기실 화면은 저절로 닫힙니다.
 
-검증(2026-12-02, 패키지 클라이언트 5개): 방장 화면(시작 버튼 있음)과 방장이 아닌 화면(시작 버튼 없음, 거절 문구)을 스크린샷으로 확인했고, 방장이 아닌 봇의 시작은 거절, 방장 봇의 시작으로 5명 모두 심리스 트래블, MGRS·지형 검사 통과. 방장이 나갔을 때 넘겨받는 동작과 마우스로 직접 누르는 조작은 아직 확인하지 않았습니다(봇은 버튼과 같은 함수를 부릅니다).
+검증(2026-12-02, 패키지 클라이언트 5개): 방장 화면(시작 버튼 있음)과 방장이 아닌 화면(시작 버튼 없음, 거절 문구)을 스크린샷으로 확인했고, 방장이 아닌 봇의 시작은 거절, 방장 봇의 시작으로 5명 모두 심리스 트래블, MGRS·지형 검사 통과. 방장 넘김도 확인했습니다. 방장(입장 1번)이 대기실에서 게임을 끄자 서버가 입장 2번에게 방장을 넘겼고, 그 화면에 시작 버튼이 나타났습니다. 새 방장의 시작으로 남은 4명이 필드로 이동했습니다. 마우스로 직접 누르는 조작은 아직 확인하지 않았습니다(봇은 버튼과 같은 함수를 부릅니다).
 
 자동 시작(`StartPlayers`명 모두 준비)과 `LobbyTimeout`도 그대로 동작합니다. 방장만 시작하게 하려면 `?StartPlayers`를 최대 인원과 같게 두고 `LobbyTimeout`은 0으로 둡니다.
 
@@ -85,6 +85,8 @@ powershell -File Tools\run_session.ps1 -Bots 8 -MaxPlayers 8 -ExtraClients 1 -Se
 powershell -File Tools\run_session.ps1 -Bots 8 -MaxPlayers 8 -ExtraClients 1 -Seconds 90 -ShotClient -ShotGo 52SCG2228857923 -ClientExe Packaged\Windows\GeoSync50.exe -Port 7790 -TilePort 8090
 # 방장 시작: 자동 시작이 걸리지 않게 최대 인원을 봇보다 크게 둡니다. 마지막 봇(방장 아님)이 먼저 시작을 눌러 거절되고,
 # 방장 봇이 5명이 모이면 시작합니다. -LobbyShot: 화면 클라이언트가 대기실 화면을 찍습니다.
+# -HostLeave: 방장(봇 1)이 5명이 모이면 게임을 끄고, 이어받은 방장이 남은 4명으로 시작합니다.
+#   -ShotClient -ShotIndex 2를 함께 주면 새 방장 화면을 넘겨받은 직후에 찍습니다.
 powershell -File Tools\run_session.ps1 -Bots 5 -MaxPlayers 50 -Seconds 90 -HostStart -ShotClient -LobbyShot -ShotGo 52SCG2228857923 -ClientExe Packaged\Windows\GeoSync50.exe -TilePort 8090
 ```
 
