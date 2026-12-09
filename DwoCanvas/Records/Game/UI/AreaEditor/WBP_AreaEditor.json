@@ -246,8 +246,8 @@
 		"F:MarkerSeed":
 		{
 			"name": "MarkerSeed",
-			"class": "/Script/UMG.Image",
-			"hash": "72ef453474d54da245cf4ae31fae5663"
+			"class": "/Script/UMG.Spacer",
+			"hash": "ba429bae3d20f1d115018765b3cd4266"
 		},
 		"F:NameInput":
 		{
