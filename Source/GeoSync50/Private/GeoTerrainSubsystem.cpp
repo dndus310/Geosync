@@ -2,6 +2,7 @@
 
 #include "Cesium3DTileset.h"
 #include "CesiumGeoreference.h"
+#include "GeoAreaEditorController.h"
 #include "EngineUtils.h"
 #include "GeoSyncLog.h"
 #include "GeoSyncSettings.h"
@@ -27,6 +28,10 @@ void UGeoTerrainSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	if (!Georeference)
 	{
 		return; // lobby and transition maps
+	}
+	if (InWorld.GetAuthGameMode() && InWorld.GetAuthGameMode()->IsA<AGeoAreaEditorGameMode>())
+	{
+		return; // the area editor shows the whole globe (its own ellipsoid tileset), not the region terrain
 	}
 
 	const bool bDedicated = InWorld.GetNetMode() == NM_DedicatedServer;

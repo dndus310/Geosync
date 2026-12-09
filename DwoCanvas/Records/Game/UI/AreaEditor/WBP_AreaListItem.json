@@ -1,0 +1,49 @@
+{
+	"document": "D:item",
+	"asset": "/Game/UI/AreaEditor/WBP_AreaListItem",
+	"widgets":
+	{
+		"F:AreaListItem":
+		{
+			"name": "AreaListItem_2",
+			"class": "/Script/UMG.VerticalBox",
+			"hash": "86bf47509aeb2bfccba3ada6098115a9"
+		},
+		"F:ItemButton":
+		{
+			"name": "ItemButton",
+			"class": "/Script/UMG.Button",
+			"hash": "81eac50093c801441bd1a1b5f3180321"
+		},
+		"F:ItemButton#content":
+		{
+			"name": "ItemButton_Content",
+			"class": "/Script/UMG.HorizontalBox",
+			"hash": "5145cf8e117ffec6fe7ccd32c63b0456"
+		},
+		"F:ItemButton#size":
+		{
+			"name": "ItemButton_Size",
+			"class": "/Script/UMG.SizeBox",
+			"hash": "147fda0c5ae76f9d2c4339ae868e0c72"
+		},
+		"F:ItemGap":
+		{
+			"name": "ItemGap",
+			"class": "/Script/UMG.Spacer",
+			"hash": "f4402b48e4d360d1f212596055ede0f8"
+		},
+		"T:ItemName":
+		{
+			"name": "ItemName",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "afc208f8f93a672ff04a81bb9ddbc540"
+		},
+		"T:ItemState":
+		{
+			"name": "ItemState",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "c390a2ca0c810654a79bc0595c497eaf"
+		}
+	}
+}

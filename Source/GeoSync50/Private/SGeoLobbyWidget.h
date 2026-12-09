@@ -27,6 +27,7 @@ private:
 	EActiveTimerReturnType Refresh(double InCurrentTime, float InDeltaTime);
 	FReply OnReadyClicked();
 	FReply OnStartClicked();
+	FReply OnAreaEditorClicked();
 
 	TWeakObjectPtr<AGeoPlayerController> Owner;
 	TSharedPtr<SVerticalBox> Rows;

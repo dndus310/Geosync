@@ -1,0 +1,481 @@
+{
+	"document": "D:editor",
+	"asset": "/Game/UI/AreaEditor/WBP_AreaEditor",
+	"widgets":
+	{
+		"F:AreaEditor":
+		{
+			"name": "AreaEditor_2",
+			"class": "/Script/UMG.CanvasPanel",
+			"hash": "9cafef338a146819dccf932c934817a3"
+		},
+		"F:AreaList":
+		{
+			"name": "AreaList",
+			"class": "/Script/UMG.ScrollBox",
+			"hash": "4105c253288b791512357363fe1a9198"
+		},
+		"F:BackButton":
+		{
+			"name": "BackButton",
+			"class": "/Script/UMG.Button",
+			"hash": "62ccaaecc51d6176d883c14037bd5ffc"
+		},
+		"F:BackButton#size":
+		{
+			"name": "BackButton_Size_1",
+			"class": "/Script/UMG.SizeBox",
+			"hash": "992dc9cb6e823db8249d65eed4daaa3c"
+		},
+		"F:CloseDetailButton":
+		{
+			"name": "CloseDetailButton",
+			"class": "/Script/UMG.Button",
+			"hash": "4ee9bb654af9c51536340a17fd56a882"
+		},
+		"F:CloseDetailButton#size":
+		{
+			"name": "CloseDetailButton_Size_1",
+			"class": "/Script/UMG.SizeBox",
+			"hash": "1b18a874ce7a45141908474b70b7e33c"
+		},
+		"F:ConfirmBox":
+		{
+			"name": "ConfirmBox",
+			"class": "/Script/UMG.CanvasPanel",
+			"hash": "92a8f2360a6720b40d38b22585374ffd"
+		},
+		"F:ConfirmBox#bg":
+		{
+			"name": "ConfirmBox_Bg_1",
+			"class": "/Script/UMG.Border",
+			"hash": "d6de5784c92b4d2eefa7e87c5b9c2c23"
+		},
+		"F:ConfirmButtons":
+		{
+			"name": "ConfirmButtons_1",
+			"class": "/Script/UMG.HorizontalBox",
+			"hash": "bc37c0f00addc9b924bbe8c0f815fb5d"
+		},
+		"F:ConfirmButtonsGap":
+		{
+			"name": "ConfirmButtonsGap_1",
+			"class": "/Script/UMG.Spacer",
+			"hash": "d18ae3ccb8335ce52dbcf6b85c4f96f9"
+		},
+		"F:ConfirmDialog":
+		{
+			"name": "ConfirmDialog_1",
+			"class": "/Script/UMG.VerticalBox",
+			"hash": "4c2848116dd9b7f39e71ec34ac19cc5f"
+		},
+		"F:ConfirmDialog#bg":
+		{
+			"name": "ConfirmDialog_Bg_1",
+			"class": "/Script/UMG.Border",
+			"hash": "cbf7638115e3c9a0c4267af87c7171f1"
+		},
+		"F:ConfirmGap":
+		{
+			"name": "ConfirmGap_1",
+			"class": "/Script/UMG.Spacer",
+			"hash": "59b26e4b8c1fa2be0a91245336e48d54"
+		},
+		"F:ConfirmNoButton":
+		{
+			"name": "ConfirmNoButton",
+			"class": "/Script/UMG.Button",
+			"hash": "0634b26f4700fa3a08d0f8c05f1e48bb"
+		},
+		"F:ConfirmNoButton#size":
+		{
+			"name": "ConfirmNoButton_Size_1",
+			"class": "/Script/UMG.SizeBox",
+			"hash": "718de06f0312943b1bfb52b7a64f63ba"
+		},
+		"F:ConfirmYesButton":
+		{
+			"name": "ConfirmYesButton",
+			"class": "/Script/UMG.Button",
+			"hash": "16beffea1f0b3b002f225c3a631bbf6c"
+		},
+		"F:ConfirmYesButton#size":
+		{
+			"name": "ConfirmYesButton_Size_1",
+			"class": "/Script/UMG.SizeBox",
+			"hash": "e724ee5496831da2905fd9adaab9ae6a"
+		},
+		"F:CreateButton":
+		{
+			"name": "CreateButton",
+			"class": "/Script/UMG.Button",
+			"hash": "87b1255727d6c0cf361d2fcf0250519e"
+		},
+		"F:CreateButton#size":
+		{
+			"name": "CreateButton_Size_1",
+			"class": "/Script/UMG.SizeBox",
+			"hash": "6e4c818e101d3d9233bf17f9af14fd27"
+		},
+		"F:DeleteButton":
+		{
+			"name": "DeleteButton",
+			"class": "/Script/UMG.Button",
+			"hash": "4c1bbdf9f72e2fdff2c3e8ed43103d29"
+		},
+		"F:DeleteButton#size":
+		{
+			"name": "DeleteButton_Size_1",
+			"class": "/Script/UMG.SizeBox",
+			"hash": "feed505a32839a983169312ec229fe0e"
+		},
+		"F:DetailButtons":
+		{
+			"name": "DetailButtons_1",
+			"class": "/Script/UMG.HorizontalBox",
+			"hash": "566938b9087f654688080e9fbd341584"
+		},
+		"F:DetailGap":
+		{
+			"name": "DetailGap_1",
+			"class": "/Script/UMG.Spacer",
+			"hash": "61a646a4f17da3fa56a321f8e8f93a0e"
+		},
+		"F:DetailHeader":
+		{
+			"name": "DetailHeader_1",
+			"class": "/Script/UMG.HorizontalBox",
+			"hash": "a4495f33e76518bf00a2c6d6e71506b9"
+		},
+		"F:DetailPanel":
+		{
+			"name": "DetailPanel",
+			"class": "/Script/UMG.VerticalBox",
+			"hash": "4c2848116dd9b7f39e71ec34ac19cc5f"
+		},
+		"F:DetailPanel#bg":
+		{
+			"name": "DetailPanel_Bg_1",
+			"class": "/Script/UMG.Border",
+			"hash": "d5f94fdb230c511b5ae2743455334560"
+		},
+		"F:DragRect":
+		{
+			"name": "DragRect",
+			"class": "/Script/UMG.Image",
+			"hash": "aeafd38d00f716dfdce6a0dc05b0497f"
+		},
+		"F:DragToggleButton":
+		{
+			"name": "DragToggleButton",
+			"class": "/Script/UMG.Button",
+			"hash": "8a8da80c8d693700d5ffd7e18b061c35"
+		},
+		"F:DragToggleButton#size":
+		{
+			"name": "DragToggleButton_Size_1",
+			"class": "/Script/UMG.SizeBox",
+			"hash": "4cd3d340453440f7762f2937fbac2545"
+		},
+		"F:FieldAuthor":
+		{
+			"name": "FieldAuthor_1",
+			"class": "/Script/UMG.VerticalBox",
+			"hash": "e7d1d9020414a21b0d1f128198a1ee28"
+		},
+		"F:FieldCreated":
+		{
+			"name": "FieldCreated_1",
+			"class": "/Script/UMG.VerticalBox",
+			"hash": "e7d1d9020414a21b0d1f128198a1ee28"
+		},
+		"F:FieldLat":
+		{
+			"name": "FieldLat_1",
+			"class": "/Script/UMG.VerticalBox",
+			"hash": "0315ec9c091a899dc5c9986476d42f42"
+		},
+		"F:FieldLon":
+		{
+			"name": "FieldLon_1",
+			"class": "/Script/UMG.VerticalBox",
+			"hash": "8e9468a9438db02a9636ada66939a413"
+		},
+		"F:FieldMgrs":
+		{
+			"name": "FieldMgrs_1",
+			"class": "/Script/UMG.VerticalBox",
+			"hash": "e7d1d9020414a21b0d1f128198a1ee28"
+		},
+		"F:FieldName":
+		{
+			"name": "FieldName_1",
+			"class": "/Script/UMG.VerticalBox",
+			"hash": "e7d1d9020414a21b0d1f128198a1ee28"
+		},
+		"F:HeaderGap":
+		{
+			"name": "HeaderGap_1",
+			"class": "/Script/UMG.Spacer",
+			"hash": "f4402b48e4d360d1f212596055ede0f8"
+		},
+		"F:LatLon":
+		{
+			"name": "LatLon_1",
+			"class": "/Script/UMG.HorizontalBox",
+			"hash": "e913ca390e3738cc2b9bc49e49cab11a"
+		},
+		"F:ListPanel":
+		{
+			"name": "ListPanel",
+			"class": "/Script/UMG.VerticalBox",
+			"hash": "4c2848116dd9b7f39e71ec34ac19cc5f"
+		},
+		"F:ListPanel#bg":
+		{
+			"name": "ListPanel_Bg_1",
+			"class": "/Script/UMG.Border",
+			"hash": "63cdf011270b7c611ff2e9f16463f010"
+		},
+		"F:MarkerLayer":
+		{
+			"name": "MarkerLayer",
+			"class": "/Script/UMG.CanvasPanel",
+			"hash": "2f675859ac26844caf9b3ba1692a0eee"
+		},
+		"F:MarkerSeed":
+		{
+			"name": "MarkerSeed",
+			"class": "/Script/UMG.Image",
+			"hash": "72ef453474d54da245cf4ae31fae5663"
+		},
+		"F:NameInput":
+		{
+			"name": "NameInput",
+			"class": "/Script/UMG.EditableTextBox",
+			"hash": "18eef4f34a001978ae6dccd1500c3f4e"
+		},
+		"F:NameInput#size":
+		{
+			"name": "NameInput_Size_1",
+			"class": "/Script/UMG.SizeBox",
+			"hash": "618b2a23d75652c81216b0570edfff58"
+		},
+		"F:PrimaryButton":
+		{
+			"name": "PrimaryButton",
+			"class": "/Script/UMG.Button",
+			"hash": "50f381a63642ff06eda32ccbcda73576"
+		},
+		"F:PrimaryButton#size":
+		{
+			"name": "PrimaryButton_Size_1",
+			"class": "/Script/UMG.SizeBox",
+			"hash": "58cdfc2523ba056cf69bae2c83d87a15"
+		},
+		"F:RefreshButton":
+		{
+			"name": "RefreshButton",
+			"class": "/Script/UMG.Button",
+			"hash": "63162460a3a96f1898e383ddda0b38d2"
+		},
+		"F:RefreshButton#size":
+		{
+			"name": "RefreshButton_Size_1",
+			"class": "/Script/UMG.SizeBox",
+			"hash": "4cd3d340453440f7762f2937fbac2545"
+		},
+		"F:ToastBox":
+		{
+			"name": "ToastBox",
+			"class": "/Script/UMG.HorizontalBox",
+			"hash": "a50ad0e0080c2485eae021c944e445d0"
+		},
+		"F:ToastBox#bg":
+		{
+			"name": "ToastBox_Bg_1",
+			"class": "/Script/UMG.Border",
+			"hash": "ad72993001fd4bf1e30fc0f1909577ef"
+		},
+		"F:ToastBox#lead":
+		{
+			"name": "ToastBox_Spacer_2",
+			"class": "/Script/UMG.Spacer",
+			"hash": "c3fd95769abcb89c3eabe7fa5e4b4fc6"
+		},
+		"F:ToastBox#trail":
+		{
+			"name": "ToastBox_Spacer_3",
+			"class": "/Script/UMG.Spacer",
+			"hash": "c3fd95769abcb89c3eabe7fa5e4b4fc6"
+		},
+		"T:AuthorText":
+		{
+			"name": "AuthorText",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "c3e607cdc4c05804943819e7fb31489f"
+		},
+		"T:BackButtonLabel":
+		{
+			"name": "BackButtonLabel_1",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "1fdd3684292ee37e6c98d1acbe4abe8f"
+		},
+		"T:CloseDetailButtonLabel":
+		{
+			"name": "CloseDetailButtonLabel_1",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "533d135768ad83e179fd26c00430b707"
+		},
+		"T:ConfirmNoButtonLabel":
+		{
+			"name": "ConfirmNoButtonLabel_1",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "4e896b48db3fa476e4bb09ffdef768b2"
+		},
+		"T:ConfirmText":
+		{
+			"name": "ConfirmText",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "dd7dba563a8b2bdd98ba9b0e5b9a793e"
+		},
+		"T:ConfirmYesText":
+		{
+			"name": "ConfirmYesText",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "ac3119de7de8e73013309b77ea1f934f"
+		},
+		"T:CreateButtonLabel":
+		{
+			"name": "CreateButtonLabel_1",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "58610ec434776157c7443942289658ca"
+		},
+		"T:CreatedText":
+		{
+			"name": "CreatedText",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "dc6dc519e1728e095683405ab48f2737"
+		},
+		"T:CursorText":
+		{
+			"name": "CursorText",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "14ca262fa7325f1ebd783427972f829a"
+		},
+		"T:DeleteButtonLabel":
+		{
+			"name": "DeleteButtonLabel_1",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "52e7f439b3c0274d359660524550cc1e"
+		},
+		"T:DetailNoticeText":
+		{
+			"name": "DetailNoticeText",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "85f648d049ee04fea1a9e3c4d1564bf1"
+		},
+		"T:DetailTitle":
+		{
+			"name": "DetailTitle_1",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "ebe8cc1f523a3a0fc0dfb6d3f699610e"
+		},
+		"T:DragToggleText":
+		{
+			"name": "DragToggleText",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "88479bffae5b2292b62876524961960d"
+		},
+		"T:LabelAuthor":
+		{
+			"name": "LabelAuthor_1",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "29b5fb47abb9f19bfb0f387a8eca273f"
+		},
+		"T:LabelCreated":
+		{
+			"name": "LabelCreated_1",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "13cffd2f65d5a8f3001b78c71c7dd644"
+		},
+		"T:LabelLat":
+		{
+			"name": "LabelLat_1",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "b4f49187fb09026cbfd16f8299c6122a"
+		},
+		"T:LabelLon":
+		{
+			"name": "LabelLon_1",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "1ca2c95a002cb3c32509af79d72d2521"
+		},
+		"T:LabelMgrs":
+		{
+			"name": "LabelMgrs_1",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "623643ab299fc80d4bef58b6cedc354e"
+		},
+		"T:LabelName":
+		{
+			"name": "LabelName_1",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "01cc87e9f5395fa8521359f3b105f4f0"
+		},
+		"T:LatText":
+		{
+			"name": "LatText",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "3c38e15617539c9e501551e32bdb6d08"
+		},
+		"T:ListStatusText":
+		{
+			"name": "ListStatusText",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "9aeec3bfc3997a9f38e76816657f3c09"
+		},
+		"T:LonText":
+		{
+			"name": "LonText",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "e88a67f274c5b7520ab6dc0258e9a978"
+		},
+		"T:MgrsText":
+		{
+			"name": "MgrsText",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "839c0337f57aac22d9e4f586eb72fce1"
+		},
+		"T:NameErrorText":
+		{
+			"name": "NameErrorText",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "7e2357fd588c06f627a6b7695f28af88"
+		},
+		"T:PrimaryButtonText":
+		{
+			"name": "PrimaryButtonText",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "423e30d472ef2b16f1cdd8296bff484a"
+		},
+		"T:RefreshButtonLabel":
+		{
+			"name": "RefreshButtonLabel_1",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "2378aeb5c7480a5e5d3d33c2a720d8ab"
+		},
+		"T:Title":
+		{
+			"name": "Title_1",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "2f446b64d1fcdbd0b206c3078d67529e"
+		},
+		"T:ToastText":
+		{
+			"name": "ToastText",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "b74f35ed57c79e62bcd248b026660e46"
+		}
+	}
+}

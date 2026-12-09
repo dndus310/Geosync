@@ -14,6 +14,9 @@
 | `Config/DefaultGame.ini` | 최대 인원 50(엔진 기본 16), 지역 원점(임시: 서울시청 37.5665, 126.9780, 지면 타원체고 52.01 m), 지오이드 높이 23.09 m, 타일 주소, 시작 인원, MGRS 갱신 5 Hz. |
 | `Content/Maps` | `L_Lobby`, `L_Transition`, `L_World`(숨긴 충돌용 랜드스케이프 `Terrain_Collision`, CesiumGeoreference). `Tools/create_maps.py`로 빈 맵을 만들고 `Tools/import_terrain.py`로 지형을 넣습니다. |
 | `Tools/` | 맵 생성, Cesium 좌표 교차 검증, MGRS 기준값 생성, 서버+봇 세션 실행·비교 스크립트. |
+| `Source/GeoSync50` (훈련지역 편집) | `AGeoAreaEditorGameMode`·`AGeoAreaEditorController`(L_AreaEditor), `AGeoAreaEditorPawn`(지구 카메라), `UGeoAreaEditorWidget` 등 위젯의 C++ 부모(동작), `UGeoAreaEditorModel`(목록·초안·이름 검사), `UGeoAreaServerSubsystem`(REST 클라이언트). |
+| `Design/AreaEditor.dwocanvas.json` | 훈련지역 편집 화면 디자인. `Tools/ui/make_area_editor_design.py`가 쓰고, DwoCanvas가 `/Game/UI/AreaEditor/WBP_*`로 가져옵니다(재임포트 기록은 `DwoCanvas/Records`). |
+| `Tools/AreaServer` | 훈련지역 서버(FastAPI + SQLite, 포트 8090). 자세한 내용은 그 폴더의 README. |
 | `Plugins/CesiumForUnreal` | Cesium for Unreal v2.31.0(UE 5.7용). 1.4 GB라 저장소에 넣지 않습니다. GitHub 릴리스의 `CesiumForUnreal-57-v2.31.0.zip`을 `Plugins/`에 풉니다. |
 
 ## 빌드
@@ -70,6 +73,30 @@ URL 옵션: `?StartPlayers=N`(시작 인원), `?MaxPlayers=N`(최대 인원), `?
 클라이언트 명령줄: `-geotiles=<주소>`(타일 주소), `-geotileslog`(Cesium 타일 선택 통계). 테스트 봇용: `-geobot`, `-geomgrslog`, `-geogo=<MGRS>`, `-geoshot=<초>`, `-geohoststart=<N>`(방장이면 N명이 모이고 5초 뒤 시작), `-geostarttry`(방장이 아니면 시작을 한 번 눌러 봄), `-geolobbyshot=<N>`(N명이 보이면 대기실 화면 스크린샷).
 
 화면이 있는 클라이언트는 타일 서버(`Tools/terrain/serve_tiles.py`)가 떠 있어야 지형이 보입니다. 서버는 타일 없이 충돌 랜드스케이프만 씁니다.
+
+### 훈련지역 편집
+
+대기실의 **훈련지역 편집** 버튼은 로비 서버를 나가 `L_AreaEditor`(혼자 쓰는 레벨)로 갑니다. **로비로**를 누르면 같은 로비 서버에 다시 접속합니다. 방장이었다면 나갈 때 방장이 넘어갑니다. 설계는 사양서 「GeoSync50 훈련지역 편집 화면 사양서」를 따릅니다.
+
+- 왼쪽 목록은 훈련지역 서버(`Tools/AreaServer`)에서 받아 오고 5초마다 바뀐 것만 다시 받습니다. 서버가 꺼져 있으면 그렇다고 알리고 5초마다 다시 연결합니다.
+- 가운데는 WGS84 타원체 지구(Cesium `FromEllipsoid`, 네트워크 없음)와 위도·경도 격자입니다. 끌면 돌고 휠로 확대합니다. 훈련지역마다 마커가 있고, 저장된 것은 진하게, 저장 안 된 초안은 흐리게 보입니다. 지구 뒤편 마커는 그리지 않습니다.
+- **+ 훈련지역 생성**: 서버에 올리기 전의 초안("새 훈련지역 N")을 만들고 오른쪽 패널을 엽니다. **사각 드래그**를 켜고 지구 위에 사각형을 그리면 중심 → MGRS(1 m) → 그 칸의 중심 위도·경도가 정해지고 흐린 마커가 생깁니다(한 변 0.5~20 km).
+- 이름은 목록·패널·마커에 글자마다 함께 바뀌고, 겹치면 패널에 알립니다(대소문자·앞뒤 공백 무시). **생성하기**로 서버에 올리면 마커가 진해지고 버튼이 **편집하기**로 바뀝니다. 저장된 항목의 이름은 Enter로 서버에 반영합니다. **삭제**는 확인을 받습니다.
+- **편집하기**는 지형편집레벨(`TerrainEditorMap`, 아직 없음)을 엽니다. 지금은 "아직 준비되지 않았습니다"를 알립니다.
+
+설정(`DefaultGame.ini`): `AreaServerUrl`(명령줄 `-AreaServerUrl=`), `AreaEditorMap`, 위젯 클래스 3개, `TerrainEditorMap`. 작성자 이름은 `-geouser=이름`, 없으면 Windows 사용자 이름입니다.
+
+시험용 명령줄(`L_AreaEditor`): `-geoareacreate=이름,위도,경도`, `-geoarearename=이전|새 이름`, `-geoareadelete=이름`, `-geoareatype=이름|글자`, `-geoareapick=이름`, `-geoareaflyto=위도,경도,km`, `-geoareacreatedelay=초`, `-geoareaback=초`, `-geoareashot`, `-geoareaquit=초`. 대기실에서는 `-geoopenareaeditor[=초]`.
+
+화면을 고칠 때는 디자인 생성기를 고친 뒤 다시 가져옵니다(에디터를 닫고).
+
+```powershell
+python -I Tools/ui/make_area_editor_design.py
+.\__dwookit.bat canvas-validate Design/AreaEditor.dwocanvas.json
+.\__dwookit.bat canvas-import Design/AreaEditor.dwocanvas.json
+```
+
+맵은 `Tools/create_area_editor_map.py`로 만듭니다(`create_maps.py`는 L_World를 다시 만들므로 따로 둡니다).
 
 ## 검증
 
@@ -181,3 +208,4 @@ Tools\.venv\Scripts\python.exe Tools\terrain\verify_tiles.py
 - 소스 빌드 엔진에서 Linux 서버 타깃 빌드.
 - 여러 PC와 실제 네트워크에서의 50명 시험. 지금 50명 결과는 한 PC 안(루프백)이라 대역폭과 지연은 재지 않았습니다.
 - 사람이 플레이하는 50명 세션. 봇은 걷기만 하고 점프하지 않습니다.
+- 훈련지역 편집: 지형편집레벨(편집하기의 목적지), 지구 위 영상·지형(지금은 무늬 없는 타원체), 마우스로 직접 끌고 누르는 조작(자동 시험은 같은 함수를 부릅니다).

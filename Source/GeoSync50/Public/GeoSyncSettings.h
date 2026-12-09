@@ -65,6 +65,28 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "MGRS")
 	float MgrsLogIntervalSeconds = 1.f;
 
+	/** Training area server (Tools/AreaServer). Command line override: -AreaServerUrl=http://host:port */
+	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor")
+	FString AreaServerUrl = TEXT("http://127.0.0.1:8090");
+
+	/** The area editor level the lobby's "훈련지역 편집" button opens. */
+	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor")
+	FString AreaEditorMap = TEXT("/Game/Maps/L_AreaEditor");
+
+	/** Widget Blueprints made by DwoCanvas from Design/AreaEditor.dwocanvas.json. */
+	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor", meta = (MetaClass = "/Script/GeoSync50.GeoAreaEditorWidget"))
+	FSoftClassPath AreaEditorWidget = FSoftClassPath(TEXT("/Game/UI/AreaEditor/WBP_AreaEditor.WBP_AreaEditor_C"));
+
+	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor", meta = (MetaClass = "/Script/GeoSync50.GeoAreaListItemWidget"))
+	FSoftClassPath AreaListItemWidget = FSoftClassPath(TEXT("/Game/UI/AreaEditor/WBP_AreaListItem.WBP_AreaListItem_C"));
+
+	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor", meta = (MetaClass = "/Script/GeoSync50.GeoAreaMarkerWidget"))
+	FSoftClassPath AreaMarkerWidget = FSoftClassPath(TEXT("/Game/UI/AreaEditor/WBP_AreaMarker.WBP_AreaMarker_C"));
+
+	/** Terrain editor level that "편집하기" opens with ?areaid=<id>. Empty until that level exists. */
+	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor")
+	FString TerrainEditorMap;
+
 	FGeoOrigin GetOrigin() const { return FGeoOrigin{OriginLatitude, OriginLongitude, OriginHeight}; }
 
 	static const UGeoSyncSettings& Get() { return *GetDefault<UGeoSyncSettings>(); }

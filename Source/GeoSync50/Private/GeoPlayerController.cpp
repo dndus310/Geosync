@@ -6,10 +6,13 @@
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "GeoLobbyGameMode.h"
+#include "GeoAreaServerSubsystem.h"
 #include "GeoLobbyGameState.h"
 #include "GeoPlayerState.h"
 #include "GeoSyncLog.h"
+#include "GeoSyncSettings.h"
 #include "GeoWorldGameMode.h"
+#include "Kismet/GameplayStatics.h"
 #include "HAL/PlatformProcess.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
@@ -54,6 +57,21 @@ void AGeoPlayerController::Tick(float DeltaSeconds)
 	}
 	// The controller survives seamless travel, so the screen follows the map rather than BeginPlay.
 	UpdateLobbyScreen();
+	// -geoopenareaeditor[=<s>]: press "훈련지역 편집" 2 s (or <s>) after the lobby screen is up, once per process (coming back must not loop).
+	static bool bAreaEditorOptionUsed = false;
+	float Delay = 2.f;
+	const bool bAreaEditorOption = FParse::Value(FCommandLine::Get(), TEXT("-geoopenareaeditor="), Delay)
+		|| FParse::Param(FCommandLine::Get(), TEXT("geoopenareaeditor"));
+	if (!bAreaEditorOptionUsed && LobbyWidget.IsValid() && PlayerState && bAreaEditorOption)
+	{
+		AreaEditorOptionWait += DeltaSeconds;
+		if (AreaEditorOptionWait >= Delay)
+		{
+			bAreaEditorOptionUsed = true;
+			OpenAreaEditor();
+			return;
+		}
+	}
 	if (bBot)
 	{
 		TickBot(DeltaSeconds);
@@ -235,6 +253,24 @@ void AGeoPlayerController::RequestStart()
 {
 	LobbyMessage.Reset();
 	ServerRequestStart();
+}
+
+void AGeoPlayerController::OpenAreaEditor()
+{
+	const FString Map = UGeoSyncSettings::Get().AreaEditorMap;
+	UWorld* World = GetWorld();
+	FString Lobby;
+	if (World && !World->URL.Host.IsEmpty())
+	{
+		Lobby = FString::Printf(TEXT("%s:%d"), *World->URL.Host, World->URL.Port);
+	}
+	if (UGeoAreaServerSubsystem* Areas = GetGameInstance()->GetSubsystem<UGeoAreaServerSubsystem>())
+	{
+		Areas->LobbyAddress = Lobby;
+	}
+	UE_LOG(LogGeoSync, Display, TEXT("Lobby: open the area editor %s (lobby %s)"), *Map, Lobby.IsEmpty() ? TEXT("-") : *Lobby);
+	// Leaves the lobby server; the area editor is a local level and the way back reconnects to Lobby.
+	UGameplayStatics::OpenLevel(this, FName(*Map), true);
 }
 
 void AGeoPlayerController::GeoGo(const FString& Mgrs)

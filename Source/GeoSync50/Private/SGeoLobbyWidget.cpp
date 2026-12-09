@@ -78,9 +78,24 @@ void SGeoLobbyWidget::Construct(const FArguments& InArgs)
 				[
 					SNew(STextBlock).Text_Lambda([this] { return HintText; }).Font(Font(13)).AutoWrapText(true)
 				]
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+				+ SVerticalBox::Slot().AutoHeight()
 				[
 					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth()
+					[
+						SNew(SButton)
+						.ContentPadding(FMargin(18.f, 8.f))
+						.IsEnabled_Lambda([this] { return !bStarting; })
+						.ToolTipText(LOCTEXT("AreaEditorTip", "대기실을 나가 훈련지역 목록을 보고 새 훈련지역을 만듭니다. 돌아오면 대기실에 다시 접속합니다."))
+						.OnClicked(this, &SGeoLobbyWidget::OnAreaEditorClicked)
+						[
+							SNew(STextBlock).Text(LOCTEXT("AreaEditor", "훈련지역 편집")).Font(Font(14, true))
+						]
+					]
+					+ SHorizontalBox::Slot().FillWidth(1.f)
+					[
+						SNullWidget::NullWidget
+					]
 					+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 8.f, 0.f)
 					[
 						SNew(SButton)
@@ -258,6 +273,15 @@ FReply SGeoLobbyWidget::OnStartClicked()
 	if (AGeoPlayerController* PC = Owner.Get())
 	{
 		PC->RequestStart();
+	}
+	return FReply::Handled();
+}
+
+FReply SGeoLobbyWidget::OnAreaEditorClicked()
+{
+	if (AGeoPlayerController* PC = Owner.Get())
+	{
+		PC->OpenAreaEditor();
 	}
 	return FReply::Handled();
 }

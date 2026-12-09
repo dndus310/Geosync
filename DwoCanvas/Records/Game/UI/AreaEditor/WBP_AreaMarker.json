@@ -1,0 +1,43 @@
+{
+	"document": "D:marker",
+	"asset": "/Game/UI/AreaEditor/WBP_AreaMarker",
+	"widgets":
+	{
+		"F:AreaMarker":
+		{
+			"name": "AreaMarker_2",
+			"class": "/Script/UMG.VerticalBox",
+			"hash": "86bf47509aeb2bfccba3ada6098115a9"
+		},
+		"F:MarkerButton":
+		{
+			"name": "MarkerButton",
+			"class": "/Script/UMG.Button",
+			"hash": "b9d58d914327179608c90ddc54f91249"
+		},
+		"F:MarkerButton#content":
+		{
+			"name": "MarkerButton_Content",
+			"class": "/Script/UMG.HorizontalBox",
+			"hash": "5145cf8e117ffec6fe7ccd32c63b0456"
+		},
+		"F:MarkerIcon":
+		{
+			"name": "MarkerIcon",
+			"class": "/Script/UMG.Image",
+			"hash": "1a8fb0443c3f72d2c5231ab4a6d3f346"
+		},
+		"F:MarkerTip":
+		{
+			"name": "MarkerTip_1",
+			"class": "/Script/UMG.Image",
+			"hash": "477fa35fa357085bb30fabfd3645c05f"
+		},
+		"T:MarkerName":
+		{
+			"name": "MarkerName",
+			"class": "/Script/UMG.TextBlock",
+			"hash": "30b2e8b8bf4b505608368dfdaf5a2348"
+		}
+	}
+}

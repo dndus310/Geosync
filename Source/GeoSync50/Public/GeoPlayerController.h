@@ -27,6 +27,7 @@ class SWidget;
  *   -geostarttry          if this bot is not the host: press Start once (the server must refuse)
  *   -geolobbyshot=<N>     screenshot of the lobby screen (with UI) once N players are listed
  *   -geohostleave=<N>     if this bot is the host: quit the game 3 s after N players are in the lobby
+ *   -geoopenareaeditor[=<s>] press "훈련지역 편집" 2 s (or <s>) after the lobby screen is up
  *   -geohostshot          screenshot of the lobby screen 1 s after this player becomes host by handover
  */
 UCLASS()
@@ -59,6 +60,9 @@ public:
 	/** Lobby screen and GeoStart: ask the server to start; it accepts only from the host. */
 	void RequestStart();
 
+	/** Lobby screen "훈련지역 편집": leaves the lobby server for the local area editor level (remembers the lobby address). */
+	void OpenAreaEditor();
+
 	/** Last message from the server about a lobby request (e.g. why a start was refused). */
 	const FString& GetLobbyMessage() const { return LobbyMessage; }
 
@@ -88,6 +92,7 @@ private:
 	TSharedPtr<SGeoLobbyWidget> LobbyWidget;
 	TSharedPtr<SWidget> LobbyViewportContent;
 	FString LobbyMessage;
+	float AreaEditorOptionWait = 0.f;
 
 	bool bBot = false;
 	bool bBotReadySent = false;

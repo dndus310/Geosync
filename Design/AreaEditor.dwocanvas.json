@@ -1,0 +1,2601 @@
+{
+ "schema": "dwocanvas/2",
+ "source": {
+  "tool": "hand",
+  "adapter": "geosync50-area-editor/1",
+  "mode": "extract",
+  "file": "AreaEditor",
+  "x-generator": "Tools/ui/make_area_editor_design.py"
+ },
+ "capabilities": [
+  "layout.flow",
+  "layout.constraints",
+  "stable-ids"
+ ],
+ "documents": [
+  {
+   "id": "D:editor",
+   "name": "AreaEditor",
+   "kind": "screen",
+   "target": "/Game/UI/AreaEditor/WBP_AreaEditor",
+   "parentClass": "/Script/GeoSync50.GeoAreaEditorWidget",
+   "root": {
+    "id": "F:AreaEditor",
+    "name": "AreaEditor",
+    "type": "frame",
+    "box": {
+     "x": 0,
+     "y": 0,
+     "w": 1920,
+     "h": 1080
+    },
+    "children": [
+     {
+      "id": "F:MarkerLayer",
+      "name": "MarkerLayer",
+      "type": "frame",
+      "box": {
+       "x": 0,
+       "y": 0,
+       "w": 1920,
+       "h": 1080
+      },
+      "constraints": {
+       "h": "stretch",
+       "v": "stretch"
+      },
+      "widgetName": "MarkerLayer",
+      "variable": true,
+      "children": [
+       {
+        "id": "F:MarkerSeed",
+        "name": "MarkerSeed",
+        "type": "frame",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 1,
+         "h": 1
+        },
+        "visible": false,
+        "children": []
+       }
+      ]
+     },
+     {
+      "id": "F:DragRect",
+      "name": "DragRect",
+      "type": "frame",
+      "box": {
+       "x": 850,
+       "y": 460,
+       "w": 220,
+       "h": 160
+      },
+      "fills": [
+       {
+        "type": "solid",
+        "color": [
+         0.2,
+         0.9,
+         0.35,
+         0.12
+        ]
+       }
+      ],
+      "stroke": {
+       "color": [
+        0.2,
+        0.9,
+        0.35,
+        1
+       ],
+       "width": 1,
+       "align": "inside"
+      },
+      "widgetName": "DragRect",
+      "variable": true,
+      "children": []
+     },
+     {
+      "id": "F:ListPanel",
+      "name": "ListPanel",
+      "type": "frame",
+      "box": {
+       "x": 0,
+       "y": 0,
+       "w": 360,
+       "h": 1080
+      },
+      "layout": {
+       "mode": "vertical",
+       "gap": 12,
+       "padding": [
+        20,
+        24,
+        20,
+        24
+       ]
+      },
+      "constraints": {
+       "h": "min",
+       "v": "stretch"
+      },
+      "fills": [
+       {
+        "type": "solid",
+        "color": [
+         0.055,
+         0.065,
+         0.085,
+         0.94
+        ]
+       }
+      ],
+      "widgetName": "ListPanel",
+      "variable": true,
+      "children": [
+       {
+        "id": "T:Title",
+        "name": "Title",
+        "type": "text",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 320,
+         "h": 39
+        },
+        "text": {
+         "content": "훈련지역",
+         "font": {
+          "family": "Roboto",
+          "weight": 700,
+          "size": 28
+         },
+         "color": [
+          0.93,
+          0.95,
+          0.98,
+          1
+         ],
+         "autoResize": "width"
+        }
+       },
+       {
+        "id": "T:ListStatusText",
+        "name": "ListStatusText",
+        "type": "text",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 320,
+         "h": 21
+        },
+        "text": {
+         "content": "불러오는 중…",
+         "font": {
+          "family": "Roboto",
+          "weight": 400,
+          "size": 15
+         },
+         "color": [
+          0.62,
+          0.66,
+          0.73,
+          1
+         ],
+         "autoResize": "width"
+        },
+        "widgetName": "ListStatusText",
+        "variable": true
+       },
+       {
+        "id": "F:AreaList",
+        "name": "AreaList",
+        "type": "frame",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 320,
+         "h": 700
+        },
+        "role": "scroll",
+        "layout": {
+         "mode": "vertical",
+         "gap": 4
+        },
+        "sizing": {
+         "h": "fill",
+         "v": "fill"
+        },
+        "widgetName": "AreaList",
+        "variable": true,
+        "children": []
+       },
+       {
+        "id": "F:RefreshButton",
+        "name": "RefreshButton",
+        "type": "frame",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 320,
+         "h": 44
+        },
+        "role": "button",
+        "layout": {
+         "mode": "horizontal",
+         "padding": [
+          12,
+          0,
+          12,
+          0
+         ],
+         "mainAlign": "center",
+         "crossAlign": "center"
+        },
+        "sizing": {
+         "h": "fill",
+         "v": "fixed"
+        },
+        "fills": [
+         {
+          "type": "solid",
+          "color": [
+           0.25,
+           0.28,
+           0.34,
+           1
+          ]
+         }
+        ],
+        "radius": [
+         8,
+         8,
+         8,
+         8
+        ],
+        "widgetName": "RefreshButton",
+        "variable": true,
+        "children": [
+         {
+          "id": "T:RefreshButtonLabel",
+          "name": "RefreshButtonLabel",
+          "type": "text",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 296,
+           "h": 24
+          },
+          "text": {
+           "content": "다시 시도",
+           "font": {
+            "family": "Roboto",
+            "weight": 700,
+            "size": 17
+           },
+           "color": [
+            0.93,
+            0.95,
+            0.98,
+            1
+           ],
+           "autoResize": "width",
+           "align": "center"
+          }
+         }
+        ],
+        "states": {
+         "hovered": {
+          "fills": [
+           {
+            "type": "solid",
+            "color": [
+             0.3125,
+             0.35000000000000003,
+             0.42500000000000004,
+             1
+            ]
+           }
+          ]
+         },
+         "pressed": {
+          "fills": [
+           {
+            "type": "solid",
+            "color": [
+             0.2,
+             0.22400000000000003,
+             0.272,
+             1
+            ]
+           }
+          ]
+         },
+         "disabled": {
+          "fills": [
+           {
+            "type": "solid",
+            "color": [
+             0.25,
+             0.27,
+             0.3,
+             0.8
+            ]
+           }
+          ]
+         }
+        }
+       },
+       {
+        "id": "F:CreateButton",
+        "name": "CreateButton",
+        "type": "frame",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 320,
+         "h": 52
+        },
+        "role": "button",
+        "layout": {
+         "mode": "horizontal",
+         "padding": [
+          12,
+          0,
+          12,
+          0
+         ],
+         "mainAlign": "center",
+         "crossAlign": "center"
+        },
+        "sizing": {
+         "h": "fill",
+         "v": "fixed"
+        },
+        "fills": [
+         {
+          "type": "solid",
+          "color": [
+           0.2,
+           0.48,
+           0.95,
+           1
+          ]
+         }
+        ],
+        "radius": [
+         8,
+         8,
+         8,
+         8
+        ],
+        "widgetName": "CreateButton",
+        "variable": true,
+        "children": [
+         {
+          "id": "T:CreateButtonLabel",
+          "name": "CreateButtonLabel",
+          "type": "text",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 296,
+           "h": 24
+          },
+          "text": {
+           "content": "+ 훈련지역 생성",
+           "font": {
+            "family": "Roboto",
+            "weight": 700,
+            "size": 17
+           },
+           "color": [
+            0.93,
+            0.95,
+            0.98,
+            1
+           ],
+           "autoResize": "width",
+           "align": "center"
+          }
+         }
+        ],
+        "states": {
+         "hovered": {
+          "fills": [
+           {
+            "type": "solid",
+            "color": [
+             0.25,
+             0.6,
+             1,
+             1
+            ]
+           }
+          ]
+         },
+         "pressed": {
+          "fills": [
+           {
+            "type": "solid",
+            "color": [
+             0.16000000000000003,
+             0.384,
+             0.76,
+             1
+            ]
+           }
+          ]
+         },
+         "disabled": {
+          "fills": [
+           {
+            "type": "solid",
+            "color": [
+             0.25,
+             0.27,
+             0.3,
+             0.8
+            ]
+           }
+          ]
+         }
+        }
+       },
+       {
+        "id": "F:BackButton",
+        "name": "BackButton",
+        "type": "frame",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 320,
+         "h": 44
+        },
+        "role": "button",
+        "layout": {
+         "mode": "horizontal",
+         "padding": [
+          12,
+          0,
+          12,
+          0
+         ],
+         "mainAlign": "center",
+         "crossAlign": "center"
+        },
+        "sizing": {
+         "h": "fill",
+         "v": "fixed"
+        },
+        "fills": [
+         {
+          "type": "solid",
+          "color": [
+           0.22,
+           0.24,
+           0.29,
+           1
+          ]
+         }
+        ],
+        "radius": [
+         8,
+         8,
+         8,
+         8
+        ],
+        "widgetName": "BackButton",
+        "variable": true,
+        "children": [
+         {
+          "id": "T:BackButtonLabel",
+          "name": "BackButtonLabel",
+          "type": "text",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 296,
+           "h": 24
+          },
+          "text": {
+           "content": "로비로",
+           "font": {
+            "family": "Roboto",
+            "weight": 700,
+            "size": 17
+           },
+           "color": [
+            0.93,
+            0.95,
+            0.98,
+            1
+           ],
+           "autoResize": "width",
+           "align": "center"
+          }
+         }
+        ],
+        "states": {
+         "hovered": {
+          "fills": [
+           {
+            "type": "solid",
+            "color": [
+             0.275,
+             0.3,
+             0.3625,
+             1
+            ]
+           }
+          ]
+         },
+         "pressed": {
+          "fills": [
+           {
+            "type": "solid",
+            "color": [
+             0.17600000000000002,
+             0.192,
+             0.23199999999999998,
+             1
+            ]
+           }
+          ]
+         },
+         "disabled": {
+          "fills": [
+           {
+            "type": "solid",
+            "color": [
+             0.25,
+             0.27,
+             0.3,
+             0.8
+            ]
+           }
+          ]
+         }
+        }
+       }
+      ]
+     },
+     {
+      "id": "F:DetailPanel",
+      "name": "DetailPanel",
+      "type": "frame",
+      "box": {
+       "x": 1500,
+       "y": 0,
+       "w": 420,
+       "h": 1080
+      },
+      "layout": {
+       "mode": "vertical",
+       "gap": 12,
+       "padding": [
+        20,
+        24,
+        20,
+        24
+       ]
+      },
+      "constraints": {
+       "h": "max",
+       "v": "stretch"
+      },
+      "fills": [
+       {
+        "type": "solid",
+        "color": [
+         0.055,
+         0.065,
+         0.085,
+         0.94
+        ]
+       }
+      ],
+      "widgetName": "DetailPanel",
+      "variable": true,
+      "children": [
+       {
+        "id": "F:DetailHeader",
+        "name": "DetailHeader",
+        "type": "frame",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 380,
+         "h": 40
+        },
+        "layout": {
+         "mode": "horizontal",
+         "crossAlign": "center"
+        },
+        "sizing": {
+         "h": "fill",
+         "v": "hug"
+        },
+        "children": [
+         {
+          "id": "T:DetailTitle",
+          "name": "DetailTitle",
+          "type": "text",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 300,
+           "h": 34
+          },
+          "text": {
+           "content": "훈련지역 정보",
+           "font": {
+            "family": "Roboto",
+            "weight": 700,
+            "size": 24
+           },
+           "color": [
+            0.93,
+            0.95,
+            0.98,
+            1
+           ],
+           "autoResize": "width"
+          }
+         },
+         {
+          "id": "F:HeaderGap",
+          "name": "HeaderGap",
+          "type": "frame",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 10,
+           "h": 10
+          },
+          "role": "spacer",
+          "sizing": {
+           "h": "fill",
+           "v": "fixed"
+          },
+          "children": []
+         },
+         {
+          "id": "F:CloseDetailButton",
+          "name": "CloseDetailButton",
+          "type": "frame",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 40,
+           "h": 36
+          },
+          "role": "button",
+          "layout": {
+           "mode": "horizontal",
+           "padding": [
+            12,
+            0,
+            12,
+            0
+           ],
+           "mainAlign": "center",
+           "crossAlign": "center"
+          },
+          "sizing": {
+           "h": "fixed",
+           "v": "fixed"
+          },
+          "fills": [
+           {
+            "type": "solid",
+            "color": [
+             0.2,
+             0.22,
+             0.27,
+             1
+            ]
+           }
+          ],
+          "radius": [
+           8,
+           8,
+           8,
+           8
+          ],
+          "widgetName": "CloseDetailButton",
+          "variable": true,
+          "children": [
+           {
+            "id": "T:CloseDetailButtonLabel",
+            "name": "CloseDetailButtonLabel",
+            "type": "text",
+            "box": {
+             "x": 0,
+             "y": 0,
+             "w": 16,
+             "h": 24
+            },
+            "text": {
+             "content": "✕",
+             "font": {
+              "family": "Roboto",
+              "weight": 700,
+              "size": 17
+             },
+             "color": [
+              0.93,
+              0.95,
+              0.98,
+              1
+             ],
+             "autoResize": "width",
+             "align": "center"
+            }
+           }
+          ],
+          "states": {
+           "hovered": {
+            "fills": [
+             {
+              "type": "solid",
+              "color": [
+               0.25,
+               0.275,
+               0.3375,
+               1
+              ]
+             }
+            ]
+           },
+           "pressed": {
+            "fills": [
+             {
+              "type": "solid",
+              "color": [
+               0.16000000000000003,
+               0.17600000000000002,
+               0.21600000000000003,
+               1
+              ]
+             }
+            ]
+           },
+           "disabled": {
+            "fills": [
+             {
+              "type": "solid",
+              "color": [
+               0.25,
+               0.27,
+               0.3,
+               0.8
+              ]
+             }
+            ]
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "F:FieldName",
+        "name": "FieldName",
+        "type": "frame",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 380,
+         "h": 54
+        },
+        "layout": {
+         "mode": "vertical",
+         "gap": 2
+        },
+        "sizing": {
+         "h": "fill",
+         "v": "hug"
+        },
+        "children": [
+         {
+          "id": "T:LabelName",
+          "name": "LabelName",
+          "type": "text",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 380,
+           "h": 20
+          },
+          "text": {
+           "content": "이름",
+           "font": {
+            "family": "Roboto",
+            "weight": 400,
+            "size": 14
+           },
+           "color": [
+            0.62,
+            0.66,
+            0.73,
+            1
+           ],
+           "autoResize": "width"
+          }
+         },
+         {
+          "id": "F:NameInput",
+          "name": "NameInput",
+          "type": "frame",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 380,
+           "h": 44
+          },
+          "role": "textInput",
+          "sizing": {
+           "h": "fill",
+           "v": "fixed"
+          },
+          "fills": [
+           {
+            "type": "solid",
+            "color": [
+             1,
+             1,
+             1,
+             0.05
+            ]
+           }
+          ],
+          "radius": [
+           6,
+           6,
+           6,
+           6
+          ],
+          "stroke": {
+           "color": [
+            1,
+            1,
+            1,
+            0.08
+           ],
+           "width": 1,
+           "align": "inside"
+          },
+          "widgetName": "NameInput",
+          "variable": true,
+          "children": [
+           {
+            "id": "T:NameInputText",
+            "name": "NameInputText",
+            "type": "text",
+            "box": {
+             "x": 0,
+             "y": 0,
+             "w": 360,
+             "h": 25
+            },
+            "text": {
+             "content": "",
+             "font": {
+              "family": "Roboto",
+              "weight": 400,
+              "size": 18
+             },
+             "color": [
+              0.93,
+              0.95,
+              0.98,
+              1
+             ],
+             "autoResize": "width"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "T:NameErrorText",
+        "name": "NameErrorText",
+        "type": "text",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 380,
+         "h": 20
+        },
+        "text": {
+         "content": "",
+         "font": {
+          "family": "Roboto",
+          "weight": 400,
+          "size": 14
+         },
+         "color": [
+          1.0,
+          0.45,
+          0.42,
+          1
+         ],
+         "autoResize": "height"
+        },
+        "widgetName": "NameErrorText",
+        "variable": true
+       },
+       {
+        "id": "F:FieldAuthor",
+        "name": "FieldAuthor",
+        "type": "frame",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 380,
+         "h": 54
+        },
+        "layout": {
+         "mode": "vertical",
+         "gap": 2
+        },
+        "sizing": {
+         "h": "fill",
+         "v": "hug"
+        },
+        "children": [
+         {
+          "id": "T:LabelAuthor",
+          "name": "LabelAuthor",
+          "type": "text",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 380,
+           "h": 20
+          },
+          "text": {
+           "content": "작성자",
+           "font": {
+            "family": "Roboto",
+            "weight": 400,
+            "size": 14
+           },
+           "color": [
+            0.62,
+            0.66,
+            0.73,
+            1
+           ],
+           "autoResize": "width"
+          }
+         },
+         {
+          "id": "T:AuthorText",
+          "name": "AuthorText",
+          "type": "text",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 380,
+           "h": 25
+          },
+          "text": {
+           "content": "—",
+           "font": {
+            "family": "Roboto",
+            "weight": 400,
+            "size": 18
+           },
+           "color": [
+            0.93,
+            0.95,
+            0.98,
+            1
+           ],
+           "autoResize": "width"
+          },
+          "widgetName": "AuthorText",
+          "variable": true
+         }
+        ]
+       },
+       {
+        "id": "F:FieldCreated",
+        "name": "FieldCreated",
+        "type": "frame",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 380,
+         "h": 54
+        },
+        "layout": {
+         "mode": "vertical",
+         "gap": 2
+        },
+        "sizing": {
+         "h": "fill",
+         "v": "hug"
+        },
+        "children": [
+         {
+          "id": "T:LabelCreated",
+          "name": "LabelCreated",
+          "type": "text",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 380,
+           "h": 20
+          },
+          "text": {
+           "content": "작성일",
+           "font": {
+            "family": "Roboto",
+            "weight": 400,
+            "size": 14
+           },
+           "color": [
+            0.62,
+            0.66,
+            0.73,
+            1
+           ],
+           "autoResize": "width"
+          }
+         },
+         {
+          "id": "T:CreatedText",
+          "name": "CreatedText",
+          "type": "text",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 380,
+           "h": 25
+          },
+          "text": {
+           "content": "—",
+           "font": {
+            "family": "Roboto",
+            "weight": 400,
+            "size": 18
+           },
+           "color": [
+            0.93,
+            0.95,
+            0.98,
+            1
+           ],
+           "autoResize": "width"
+          },
+          "widgetName": "CreatedText",
+          "variable": true
+         }
+        ]
+       },
+       {
+        "id": "F:FieldMgrs",
+        "name": "FieldMgrs",
+        "type": "frame",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 380,
+         "h": 54
+        },
+        "layout": {
+         "mode": "vertical",
+         "gap": 2
+        },
+        "sizing": {
+         "h": "fill",
+         "v": "hug"
+        },
+        "children": [
+         {
+          "id": "T:LabelMgrs",
+          "name": "LabelMgrs",
+          "type": "text",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 380,
+           "h": 20
+          },
+          "text": {
+           "content": "MGRS",
+           "font": {
+            "family": "Roboto",
+            "weight": 400,
+            "size": 14
+           },
+           "color": [
+            0.62,
+            0.66,
+            0.73,
+            1
+           ],
+           "autoResize": "width"
+          }
+         },
+         {
+          "id": "T:MgrsText",
+          "name": "MgrsText",
+          "type": "text",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 380,
+           "h": 25
+          },
+          "text": {
+           "content": "—",
+           "font": {
+            "family": "Roboto",
+            "weight": 700,
+            "size": 18
+           },
+           "color": [
+            0.93,
+            0.95,
+            0.98,
+            1
+           ],
+           "autoResize": "width"
+          },
+          "widgetName": "MgrsText",
+          "variable": true
+         }
+        ]
+       },
+       {
+        "id": "F:LatLon",
+        "name": "LatLon",
+        "type": "frame",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 380,
+         "h": 54
+        },
+        "layout": {
+         "mode": "horizontal",
+         "gap": 16
+        },
+        "sizing": {
+         "h": "fill",
+         "v": "hug"
+        },
+        "children": [
+         {
+          "id": "F:FieldLat",
+          "name": "FieldLat",
+          "type": "frame",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 380,
+           "h": 54
+          },
+          "layout": {
+           "mode": "vertical",
+           "gap": 2
+          },
+          "sizing": {
+           "h": "fill",
+           "v": "hug"
+          },
+          "children": [
+           {
+            "id": "T:LabelLat",
+            "name": "LabelLat",
+            "type": "text",
+            "box": {
+             "x": 0,
+             "y": 0,
+             "w": 380,
+             "h": 20
+            },
+            "text": {
+             "content": "위도",
+             "font": {
+              "family": "Roboto",
+              "weight": 400,
+              "size": 14
+             },
+             "color": [
+              0.62,
+              0.66,
+              0.73,
+              1
+             ],
+             "autoResize": "width"
+            }
+           },
+           {
+            "id": "T:LatText",
+            "name": "LatText",
+            "type": "text",
+            "box": {
+             "x": 0,
+             "y": 0,
+             "w": 180,
+             "h": 25
+            },
+            "text": {
+             "content": "—",
+             "font": {
+              "family": "Roboto",
+              "weight": 400,
+              "size": 18
+             },
+             "color": [
+              0.93,
+              0.95,
+              0.98,
+              1
+             ],
+             "autoResize": "width"
+            },
+            "widgetName": "LatText",
+            "variable": true
+           }
+          ]
+         },
+         {
+          "id": "F:FieldLon",
+          "name": "FieldLon",
+          "type": "frame",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 380,
+           "h": 54
+          },
+          "layout": {
+           "mode": "vertical",
+           "gap": 2
+          },
+          "sizing": {
+           "h": "fill",
+           "v": "hug"
+          },
+          "children": [
+           {
+            "id": "T:LabelLon",
+            "name": "LabelLon",
+            "type": "text",
+            "box": {
+             "x": 0,
+             "y": 0,
+             "w": 380,
+             "h": 20
+            },
+            "text": {
+             "content": "경도",
+             "font": {
+              "family": "Roboto",
+              "weight": 400,
+              "size": 14
+             },
+             "color": [
+              0.62,
+              0.66,
+              0.73,
+              1
+             ],
+             "autoResize": "width"
+            }
+           },
+           {
+            "id": "T:LonText",
+            "name": "LonText",
+            "type": "text",
+            "box": {
+             "x": 0,
+             "y": 0,
+             "w": 180,
+             "h": 25
+            },
+            "text": {
+             "content": "—",
+             "font": {
+              "family": "Roboto",
+              "weight": 400,
+              "size": 18
+             },
+             "color": [
+              0.93,
+              0.95,
+              0.98,
+              1
+             ],
+             "autoResize": "width"
+            },
+            "widgetName": "LonText",
+            "variable": true
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "T:DetailNoticeText",
+        "name": "DetailNoticeText",
+        "type": "text",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 380,
+         "h": 20
+        },
+        "text": {
+         "content": "",
+         "font": {
+          "family": "Roboto",
+          "weight": 400,
+          "size": 14
+         },
+         "color": [
+          0.62,
+          0.66,
+          0.73,
+          1
+         ],
+         "autoResize": "height"
+        },
+        "widgetName": "DetailNoticeText",
+        "variable": true
+       },
+       {
+        "id": "F:DetailGap",
+        "name": "DetailGap",
+        "type": "frame",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 10,
+         "h": 10
+        },
+        "role": "spacer",
+        "sizing": {
+         "h": "fixed",
+         "v": "fill"
+        },
+        "children": []
+       },
+       {
+        "id": "F:DragToggleButton",
+        "name": "DragToggleButton",
+        "type": "frame",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 380,
+         "h": 44
+        },
+        "role": "button",
+        "layout": {
+         "mode": "horizontal",
+         "padding": [
+          12,
+          0,
+          12,
+          0
+         ],
+         "mainAlign": "center",
+         "crossAlign": "center"
+        },
+        "sizing": {
+         "h": "fill",
+         "v": "fixed"
+        },
+        "fills": [
+         {
+          "type": "solid",
+          "color": [
+           0.14,
+           0.42,
+           0.22,
+           1
+          ]
+         }
+        ],
+        "radius": [
+         8,
+         8,
+         8,
+         8
+        ],
+        "widgetName": "DragToggleButton",
+        "variable": true,
+        "children": [
+         {
+          "id": "T:DragToggleText",
+          "name": "DragToggleText",
+          "type": "text",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 356,
+           "h": 24
+          },
+          "text": {
+           "content": "사각 드래그",
+           "font": {
+            "family": "Roboto",
+            "weight": 700,
+            "size": 17
+           },
+           "color": [
+            0.93,
+            0.95,
+            0.98,
+            1
+           ],
+           "autoResize": "width",
+           "align": "center"
+          },
+          "widgetName": "DragToggleText",
+          "variable": true
+         }
+        ],
+        "states": {
+         "hovered": {
+          "fills": [
+           {
+            "type": "solid",
+            "color": [
+             0.17500000000000002,
+             0.525,
+             0.275,
+             1
+            ]
+           }
+          ]
+         },
+         "pressed": {
+          "fills": [
+           {
+            "type": "solid",
+            "color": [
+             0.11200000000000002,
+             0.336,
+             0.17600000000000002,
+             1
+            ]
+           }
+          ]
+         },
+         "disabled": {
+          "fills": [
+           {
+            "type": "solid",
+            "color": [
+             0.25,
+             0.27,
+             0.3,
+             0.8
+            ]
+           }
+          ]
+         }
+        }
+       },
+       {
+        "id": "F:DetailButtons",
+        "name": "DetailButtons",
+        "type": "frame",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 380,
+         "h": 52
+        },
+        "layout": {
+         "mode": "horizontal",
+         "gap": 16
+        },
+        "sizing": {
+         "h": "fill",
+         "v": "hug"
+        },
+        "children": [
+         {
+          "id": "F:DeleteButton",
+          "name": "DeleteButton",
+          "type": "frame",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 120,
+           "h": 52
+          },
+          "role": "button",
+          "layout": {
+           "mode": "horizontal",
+           "padding": [
+            12,
+            0,
+            12,
+            0
+           ],
+           "mainAlign": "center",
+           "crossAlign": "center"
+          },
+          "sizing": {
+           "h": "fixed",
+           "v": "fixed"
+          },
+          "fills": [
+           {
+            "type": "solid",
+            "color": [
+             0.7,
+             0.2,
+             0.2,
+             1
+            ]
+           }
+          ],
+          "radius": [
+           8,
+           8,
+           8,
+           8
+          ],
+          "widgetName": "DeleteButton",
+          "variable": true,
+          "children": [
+           {
+            "id": "T:DeleteButtonLabel",
+            "name": "DeleteButtonLabel",
+            "type": "text",
+            "box": {
+             "x": 0,
+             "y": 0,
+             "w": 96,
+             "h": 24
+            },
+            "text": {
+             "content": "삭제",
+             "font": {
+              "family": "Roboto",
+              "weight": 700,
+              "size": 17
+             },
+             "color": [
+              0.93,
+              0.95,
+              0.98,
+              1
+             ],
+             "autoResize": "width",
+             "align": "center"
+            }
+           }
+          ],
+          "states": {
+           "hovered": {
+            "fills": [
+             {
+              "type": "solid",
+              "color": [
+               0.875,
+               0.25,
+               0.25,
+               1
+              ]
+             }
+            ]
+           },
+           "pressed": {
+            "fills": [
+             {
+              "type": "solid",
+              "color": [
+               0.5599999999999999,
+               0.16000000000000003,
+               0.16000000000000003,
+               1
+              ]
+             }
+            ]
+           },
+           "disabled": {
+            "fills": [
+             {
+              "type": "solid",
+              "color": [
+               0.25,
+               0.27,
+               0.3,
+               0.8
+              ]
+             }
+            ]
+           }
+          }
+         },
+         {
+          "id": "F:PrimaryButton",
+          "name": "PrimaryButton",
+          "type": "frame",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 244,
+           "h": 52
+          },
+          "role": "button",
+          "layout": {
+           "mode": "horizontal",
+           "padding": [
+            12,
+            0,
+            12,
+            0
+           ],
+           "mainAlign": "center",
+           "crossAlign": "center"
+          },
+          "sizing": {
+           "h": "fill",
+           "v": "fixed"
+          },
+          "fills": [
+           {
+            "type": "solid",
+            "color": [
+             0.2,
+             0.48,
+             0.95,
+             1
+            ]
+           }
+          ],
+          "radius": [
+           8,
+           8,
+           8,
+           8
+          ],
+          "widgetName": "PrimaryButton",
+          "variable": true,
+          "children": [
+           {
+            "id": "T:PrimaryButtonText",
+            "name": "PrimaryButtonText",
+            "type": "text",
+            "box": {
+             "x": 0,
+             "y": 0,
+             "w": 220,
+             "h": 24
+            },
+            "text": {
+             "content": "생성하기",
+             "font": {
+              "family": "Roboto",
+              "weight": 700,
+              "size": 17
+             },
+             "color": [
+              0.93,
+              0.95,
+              0.98,
+              1
+             ],
+             "autoResize": "width",
+             "align": "center"
+            },
+            "widgetName": "PrimaryButtonText",
+            "variable": true
+           }
+          ],
+          "states": {
+           "hovered": {
+            "fills": [
+             {
+              "type": "solid",
+              "color": [
+               0.25,
+               0.6,
+               1,
+               1
+              ]
+             }
+            ]
+           },
+           "pressed": {
+            "fills": [
+             {
+              "type": "solid",
+              "color": [
+               0.16000000000000003,
+               0.384,
+               0.76,
+               1
+              ]
+             }
+            ]
+           },
+           "disabled": {
+            "fills": [
+             {
+              "type": "solid",
+              "color": [
+               0.25,
+               0.27,
+               0.3,
+               0.8
+              ]
+             }
+            ]
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "F:ToastBox",
+      "name": "ToastBox",
+      "type": "frame",
+      "box": {
+       "x": 680,
+       "y": 32,
+       "w": 560,
+       "h": 52
+      },
+      "layout": {
+       "mode": "horizontal",
+       "padding": [
+        20,
+        12,
+        20,
+        12
+       ],
+       "mainAlign": "center",
+       "crossAlign": "center"
+      },
+      "sizing": {
+       "h": "hug",
+       "v": "hug"
+      },
+      "constraints": {
+       "h": "center",
+       "v": "min"
+      },
+      "fills": [
+       {
+        "type": "solid",
+        "color": [
+         0.08,
+         0.09,
+         0.12,
+         0.92
+        ]
+       }
+      ],
+      "radius": [
+       10,
+       10,
+       10,
+       10
+      ],
+      "widgetName": "ToastBox",
+      "variable": true,
+      "children": [
+       {
+        "id": "T:ToastText",
+        "name": "ToastText",
+        "type": "text",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 520,
+         "h": 24
+        },
+        "text": {
+         "content": "",
+         "font": {
+          "family": "Roboto",
+          "weight": 400,
+          "size": 17
+         },
+         "color": [
+          0.93,
+          0.95,
+          0.98,
+          1
+         ],
+         "autoResize": "width",
+         "align": "center"
+        },
+        "widgetName": "ToastText",
+        "variable": true
+       }
+      ]
+     },
+     {
+      "id": "T:CursorText",
+      "name": "CursorText",
+      "type": "text",
+      "box": {
+       "x": 610,
+       "y": 1036,
+       "w": 700,
+       "h": 21
+      },
+      "text": {
+       "content": "",
+       "font": {
+        "family": "Roboto",
+        "weight": 400,
+        "size": 15
+       },
+       "color": [
+        1,
+        1,
+        1,
+        0.85
+       ],
+       "autoResize": "width",
+       "align": "center"
+      },
+      "widgetName": "CursorText",
+      "variable": true,
+      "constraints": {
+       "h": "center",
+       "v": "max"
+      }
+     },
+     {
+      "id": "F:ConfirmBox",
+      "name": "ConfirmBox",
+      "type": "frame",
+      "box": {
+       "x": 0,
+       "y": 0,
+       "w": 1920,
+       "h": 1080
+      },
+      "constraints": {
+       "h": "stretch",
+       "v": "stretch"
+      },
+      "fills": [
+       {
+        "type": "solid",
+        "color": [
+         0,
+         0,
+         0,
+         0.55
+        ]
+       }
+      ],
+      "widgetName": "ConfirmBox",
+      "variable": true,
+      "children": [
+       {
+        "id": "F:ConfirmDialog",
+        "name": "ConfirmDialog",
+        "type": "frame",
+        "box": {
+         "x": 700,
+         "y": 440,
+         "w": 520,
+         "h": 200
+        },
+        "layout": {
+         "mode": "vertical",
+         "gap": 16,
+         "padding": [
+          24,
+          24,
+          24,
+          24
+         ]
+        },
+        "constraints": {
+         "h": "center",
+         "v": "center"
+        },
+        "fills": [
+         {
+          "type": "solid",
+          "color": [
+           0.1,
+           0.11,
+           0.15,
+           1
+          ]
+         }
+        ],
+        "radius": [
+         12,
+         12,
+         12,
+         12
+        ],
+        "children": [
+         {
+          "id": "T:ConfirmText",
+          "name": "ConfirmText",
+          "type": "text",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 472,
+           "h": 27
+          },
+          "text": {
+           "content": "삭제할까요?",
+           "font": {
+            "family": "Roboto",
+            "weight": 400,
+            "size": 19
+           },
+           "color": [
+            0.93,
+            0.95,
+            0.98,
+            1
+           ],
+           "autoResize": "height"
+          },
+          "widgetName": "ConfirmText",
+          "variable": true
+         },
+         {
+          "id": "F:ConfirmGap",
+          "name": "ConfirmGap",
+          "type": "frame",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 10,
+           "h": 10
+          },
+          "role": "spacer",
+          "sizing": {
+           "h": "fixed",
+           "v": "fill"
+          },
+          "children": []
+         },
+         {
+          "id": "F:ConfirmButtons",
+          "name": "ConfirmButtons",
+          "type": "frame",
+          "box": {
+           "x": 0,
+           "y": 0,
+           "w": 472,
+           "h": 48
+          },
+          "layout": {
+           "mode": "horizontal",
+           "gap": 12
+          },
+          "sizing": {
+           "h": "fill",
+           "v": "hug"
+          },
+          "children": [
+           {
+            "id": "F:ConfirmButtonsGap",
+            "name": "ConfirmButtonsGap",
+            "type": "frame",
+            "box": {
+             "x": 0,
+             "y": 0,
+             "w": 10,
+             "h": 10
+            },
+            "role": "spacer",
+            "sizing": {
+             "h": "fill",
+             "v": "fixed"
+            },
+            "children": []
+           },
+           {
+            "id": "F:ConfirmNoButton",
+            "name": "ConfirmNoButton",
+            "type": "frame",
+            "box": {
+             "x": 0,
+             "y": 0,
+             "w": 120,
+             "h": 48
+            },
+            "role": "button",
+            "layout": {
+             "mode": "horizontal",
+             "padding": [
+              12,
+              0,
+              12,
+              0
+             ],
+             "mainAlign": "center",
+             "crossAlign": "center"
+            },
+            "sizing": {
+             "h": "fixed",
+             "v": "fixed"
+            },
+            "fills": [
+             {
+              "type": "solid",
+              "color": [
+               0.25,
+               0.28,
+               0.34,
+               1
+              ]
+             }
+            ],
+            "radius": [
+             8,
+             8,
+             8,
+             8
+            ],
+            "widgetName": "ConfirmNoButton",
+            "variable": true,
+            "children": [
+             {
+              "id": "T:ConfirmNoButtonLabel",
+              "name": "ConfirmNoButtonLabel",
+              "type": "text",
+              "box": {
+               "x": 0,
+               "y": 0,
+               "w": 96,
+               "h": 24
+              },
+              "text": {
+               "content": "취소",
+               "font": {
+                "family": "Roboto",
+                "weight": 700,
+                "size": 17
+               },
+               "color": [
+                0.93,
+                0.95,
+                0.98,
+                1
+               ],
+               "autoResize": "width",
+               "align": "center"
+              }
+             }
+            ],
+            "states": {
+             "hovered": {
+              "fills": [
+               {
+                "type": "solid",
+                "color": [
+                 0.3125,
+                 0.35000000000000003,
+                 0.42500000000000004,
+                 1
+                ]
+               }
+              ]
+             },
+             "pressed": {
+              "fills": [
+               {
+                "type": "solid",
+                "color": [
+                 0.2,
+                 0.22400000000000003,
+                 0.272,
+                 1
+                ]
+               }
+              ]
+             },
+             "disabled": {
+              "fills": [
+               {
+                "type": "solid",
+                "color": [
+                 0.25,
+                 0.27,
+                 0.3,
+                 0.8
+                ]
+               }
+              ]
+             }
+            }
+           },
+           {
+            "id": "F:ConfirmYesButton",
+            "name": "ConfirmYesButton",
+            "type": "frame",
+            "box": {
+             "x": 0,
+             "y": 0,
+             "w": 140,
+             "h": 48
+            },
+            "role": "button",
+            "layout": {
+             "mode": "horizontal",
+             "padding": [
+              12,
+              0,
+              12,
+              0
+             ],
+             "mainAlign": "center",
+             "crossAlign": "center"
+            },
+            "sizing": {
+             "h": "fixed",
+             "v": "fixed"
+            },
+            "fills": [
+             {
+              "type": "solid",
+              "color": [
+               0.7,
+               0.2,
+               0.2,
+               1
+              ]
+             }
+            ],
+            "radius": [
+             8,
+             8,
+             8,
+             8
+            ],
+            "widgetName": "ConfirmYesButton",
+            "variable": true,
+            "children": [
+             {
+              "id": "T:ConfirmYesText",
+              "name": "ConfirmYesText",
+              "type": "text",
+              "box": {
+               "x": 0,
+               "y": 0,
+               "w": 116,
+               "h": 24
+              },
+              "text": {
+               "content": "삭제",
+               "font": {
+                "family": "Roboto",
+                "weight": 700,
+                "size": 17
+               },
+               "color": [
+                0.93,
+                0.95,
+                0.98,
+                1
+               ],
+               "autoResize": "width",
+               "align": "center"
+              },
+              "widgetName": "ConfirmYesText",
+              "variable": true
+             }
+            ],
+            "states": {
+             "hovered": {
+              "fills": [
+               {
+                "type": "solid",
+                "color": [
+                 0.875,
+                 0.25,
+                 0.25,
+                 1
+                ]
+               }
+              ]
+             },
+             "pressed": {
+              "fills": [
+               {
+                "type": "solid",
+                "color": [
+                 0.5599999999999999,
+                 0.16000000000000003,
+                 0.16000000000000003,
+                 1
+                ]
+               }
+              ]
+             },
+             "disabled": {
+              "fills": [
+               {
+                "type": "solid",
+                "color": [
+                 0.25,
+                 0.27,
+                 0.3,
+                 0.8
+                ]
+               }
+              ]
+             }
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "D:item",
+   "name": "AreaListItem",
+   "kind": "screen",
+   "target": "/Game/UI/AreaEditor/WBP_AreaListItem",
+   "parentClass": "/Script/GeoSync50.GeoAreaListItemWidget",
+   "root": {
+    "id": "F:AreaListItem",
+    "name": "AreaListItem",
+    "type": "frame",
+    "box": {
+     "x": 0,
+     "y": 0,
+     "w": 320,
+     "h": 52
+    },
+    "layout": {
+     "mode": "vertical"
+    },
+    "children": [
+     {
+      "id": "F:ItemButton",
+      "name": "ItemButton",
+      "type": "frame",
+      "box": {
+       "x": 0,
+       "y": 0,
+       "w": 320,
+       "h": 52
+      },
+      "role": "button",
+      "layout": {
+       "mode": "horizontal",
+       "padding": [
+        14,
+        0,
+        14,
+        0
+       ],
+       "crossAlign": "center"
+      },
+      "sizing": {
+       "h": "fill",
+       "v": "fixed"
+      },
+      "fills": [
+       {
+        "type": "solid",
+        "color": [
+         0.1,
+         0.12,
+         0.16,
+         1
+        ]
+       }
+      ],
+      "radius": [
+       6,
+       6,
+       6,
+       6
+      ],
+      "widgetName": "ItemButton",
+      "variable": true,
+      "children": [
+       {
+        "id": "T:ItemName",
+        "name": "ItemName",
+        "type": "text",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 200,
+         "h": 24
+        },
+        "text": {
+         "content": "새 훈련지역 1",
+         "font": {
+          "family": "Roboto",
+          "weight": 400,
+          "size": 17
+         },
+         "color": [
+          0.93,
+          0.95,
+          0.98,
+          1
+         ],
+         "autoResize": "width"
+        },
+        "widgetName": "ItemName",
+        "variable": true
+       },
+       {
+        "id": "F:ItemGap",
+        "name": "ItemGap",
+        "type": "frame",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 10,
+         "h": 10
+        },
+        "role": "spacer",
+        "sizing": {
+         "h": "fill",
+         "v": "fixed"
+        },
+        "children": []
+       },
+       {
+        "id": "T:ItemState",
+        "name": "ItemState",
+        "type": "text",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 80,
+         "h": 18
+        },
+        "text": {
+         "content": "저장 안 됨",
+         "font": {
+          "family": "Roboto",
+          "weight": 400,
+          "size": 13
+         },
+         "color": [
+          1.0,
+          0.78,
+          0.35,
+          1
+         ],
+         "autoResize": "width"
+        },
+        "widgetName": "ItemState",
+        "variable": true
+       }
+      ],
+      "states": {
+       "hovered": {
+        "fills": [
+         {
+          "type": "solid",
+          "color": [
+           0.16,
+           0.19,
+           0.25,
+           1
+          ]
+         }
+        ]
+       },
+       "pressed": {
+        "fills": [
+         {
+          "type": "solid",
+          "color": [
+           0.08,
+           0.1,
+           0.13,
+           1
+          ]
+         }
+        ]
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "D:marker",
+   "name": "AreaMarker",
+   "kind": "screen",
+   "target": "/Game/UI/AreaEditor/WBP_AreaMarker",
+   "parentClass": "/Script/GeoSync50.GeoAreaMarkerWidget",
+   "root": {
+    "id": "F:AreaMarker",
+    "name": "AreaMarker",
+    "type": "frame",
+    "box": {
+     "x": 0,
+     "y": 0,
+     "w": 180,
+     "h": 50
+    },
+    "layout": {
+     "mode": "vertical",
+     "crossAlign": "center"
+    },
+    "children": [
+     {
+      "id": "F:MarkerButton",
+      "name": "MarkerButton",
+      "type": "frame",
+      "box": {
+       "x": 0,
+       "y": 0,
+       "w": 180,
+       "h": 36
+      },
+      "role": "button",
+      "layout": {
+       "mode": "horizontal",
+       "gap": 8,
+       "padding": [
+        10,
+        6,
+        12,
+        6
+       ],
+       "crossAlign": "center"
+      },
+      "sizing": {
+       "h": "hug",
+       "v": "hug"
+      },
+      "fills": [
+       {
+        "type": "solid",
+        "color": [
+         0.05,
+         0.06,
+         0.08,
+         0.85
+        ]
+       }
+      ],
+      "radius": [
+       18,
+       18,
+       18,
+       18
+      ],
+      "widgetName": "MarkerButton",
+      "variable": true,
+      "children": [
+       {
+        "id": "F:MarkerIcon",
+        "name": "MarkerIcon",
+        "type": "frame",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 14,
+         "h": 14
+        },
+        "fills": [
+         {
+          "type": "solid",
+          "color": [
+           0.18,
+           0.55,
+           0.95,
+           1
+          ]
+         }
+        ],
+        "radius": [
+         7,
+         7,
+         7,
+         7
+        ],
+        "widgetName": "MarkerIcon",
+        "variable": true,
+        "children": []
+       },
+       {
+        "id": "T:MarkerName",
+        "name": "MarkerName",
+        "type": "text",
+        "box": {
+         "x": 0,
+         "y": 0,
+         "w": 140,
+         "h": 21
+        },
+        "text": {
+         "content": "훈련지역",
+         "font": {
+          "family": "Roboto",
+          "weight": 700,
+          "size": 15
+         },
+         "color": [
+          0.93,
+          0.95,
+          0.98,
+          1
+         ],
+         "autoResize": "width"
+        },
+        "widgetName": "MarkerName",
+        "variable": true
+       }
+      ],
+      "states": {
+       "hovered": {
+        "fills": [
+         {
+          "type": "solid",
+          "color": [
+           0.12,
+           0.14,
+           0.18,
+           0.95
+          ]
+         }
+        ]
+       }
+      }
+     },
+     {
+      "id": "F:MarkerTip",
+      "name": "MarkerTip",
+      "type": "frame",
+      "box": {
+       "x": 0,
+       "y": 0,
+       "w": 4,
+       "h": 14
+      },
+      "fills": [
+       {
+        "type": "solid",
+        "color": [
+         1,
+         1,
+         1,
+         0.9
+        ]
+       }
+      ],
+      "radius": [
+       2,
+       2,
+       2,
+       2
+      ],
+      "children": []
+     }
+    ]
+   }
+  }
+ ]
+}
