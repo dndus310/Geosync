@@ -19,7 +19,11 @@
 #include "HAL/PlatformProcess.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Rendering/DrawElements.h"
+#include "Rendering/SlateRenderer.h"
+#include "Styling/CoreStyle.h"
 
 #define LOCTEXT_NAMESPACE "GeoAreaEditor"
 
@@ -674,6 +678,16 @@ void UGeoAreaEditorWidget::PressDragToggle()
 	bDrawingRect = false;
 	SetDragRectVisual(FVector2D::ZeroVector, FVector2D::ZeroVector, false);
 	RefreshButtons();
+	if (bDragMode)
+	{
+		// A side must be 0.5-20 km: from too far or too near that cannot be drawn on screen, so go to a height
+		// where the screen is about 40 km wide (the centre of the screen stays).
+		if (Pawn && (Pawn->GetAltitudeM() > 200000.0 || Pawn->GetAltitudeM() < 3000.0))
+		{
+			Pawn->FlyTo(Pawn->GetLatitude(), Pawn->GetLongitude(), 35000.0);
+		}
+		ShowToast(LOCTEXT("DragHint", "드래그해 사각형을 그리세요 · 한 변 0.5~20 km"), 5.f);
+	}
 	UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: rectangle drag %s"), bDragMode ? TEXT("on") : TEXT("off"));
 }
 
@@ -934,6 +948,65 @@ void UGeoAreaEditorWidget::SetDragRectVisual(const FVector2D& FromPx, const FVec
 	}
 }
 
+UGeoAreaEditorWidget::ERectFit UGeoAreaEditorWidget::MeasureRect(const FVector2D& FromPx, const FVector2D& ToPx, double& OutCLat, double& OutCLon,
+	double& OutSouth, double& OutWest, double& OutNorth, double& OutEast, double& OutNsM, double& OutEwM) const
+{
+	const FVector2D Center = (FromPx + ToPx) * 0.5;
+	const FVector2D Lo(FMath::Min(FromPx.X, ToPx.X), FMath::Min(FromPx.Y, ToPx.Y));
+	const FVector2D Hi(FMath::Max(FromPx.X, ToPx.X), FMath::Max(FromPx.Y, ToPx.Y));
+	const FVector2D Samples[8] = {
+		Lo, FVector2D(Center.X, Lo.Y), FVector2D(Hi.X, Lo.Y), FVector2D(Hi.X, Center.Y),
+		Hi, FVector2D(Center.X, Hi.Y), FVector2D(Lo.X, Hi.Y), FVector2D(Lo.X, Center.Y)};
+
+	bool bAll = ScreenToGeo(Center, OutCLat, OutCLon);
+	OutSouth = 90.0; OutNorth = -90.0; OutWest = 180.0; OutEast = -180.0;
+	for (const FVector2D& S : Samples)
+	{
+		double Lat = 0.0, Lon = 0.0;
+		bAll = bAll && ScreenToGeo(S, Lat, Lon);
+		OutSouth = FMath::Min(OutSouth, Lat);
+		OutNorth = FMath::Max(OutNorth, Lat);
+		OutWest = FMath::Min(OutWest, Lon);
+		OutEast = FMath::Max(OutEast, Lon);
+	}
+	if (!bAll)
+	{
+		return ERectFit::OffGlobe;
+	}
+	if (OutEast - OutWest > 180.0 || OutSouth < -80.0 || OutNorth > 84.0)
+	{
+		return ERectFit::BadPlace;
+	}
+	const double CosLat = FMath::Cos(FMath::DegreesToRadians(OutCLat));
+	OutNsM = (OutNorth - OutSouth) * 111320.0;
+	OutEwM = (OutEast - OutWest) * 111320.0 * CosLat;
+	return ERectFit::Ok;
+}
+
+FText UGeoAreaEditorWidget::DescribeRectSize(const FVector2D& FromPx, const FVector2D& ToPx, bool& bOutOk) const
+{
+	double CLat, CLon, S, W, N, E, NsM = 0.0, EwM = 0.0;
+	bOutOk = false;
+	switch (MeasureRect(FromPx, ToPx, CLat, CLon, S, W, N, E, NsM, EwM))
+	{
+	case ERectFit::OffGlobe: return LOCTEXT("SizeOffGlobe", "지구 밖까지 그렸습니다");
+	case ERectFit::BadPlace: return LOCTEXT("SizeBadPlace", "이 위치에는 만들 수 없습니다");
+	default: break;
+	}
+	const FText Size = FText::Format(LOCTEXT("SizeKm", "{0} × {1} km"),
+		FText::AsNumber(FMath::RoundToDouble(EwM / 100.0) / 10.0), FText::AsNumber(FMath::RoundToDouble(NsM / 100.0) / 10.0));
+	if (FMath::Min(NsM, EwM) < MinSideM)
+	{
+		return FText::Format(LOCTEXT("SizeSmall", "{0}  ·  너무 작음 (한 변 0.5 km 이상)"), Size);
+	}
+	if (FMath::Max(NsM, EwM) > MaxSideM)
+	{
+		return FText::Format(LOCTEXT("SizeBig", "{0}  ·  너무 큼 (한 변 20 km 이하)"), Size);
+	}
+	bOutOk = true;
+	return Size;
+}
+
 void UGeoAreaEditorWidget::FinishRectangle(const FVector2D& FromPx, const FVector2D& ToPx)
 {
 	const FVector2D Size = (ToPx - FromPx).GetAbs();
@@ -947,42 +1020,25 @@ void UGeoAreaEditorWidget::FinishRectangle(const FVector2D& FromPx, const FVecto
 	{
 		return;
 	}
-	const FVector2D Center = (FromPx + ToPx) * 0.5;
-	const FVector2D Lo(FMath::Min(FromPx.X, ToPx.X), FMath::Min(FromPx.Y, ToPx.Y));
-	const FVector2D Hi(FMath::Max(FromPx.X, ToPx.X), FMath::Max(FromPx.Y, ToPx.Y));
-	const FVector2D Samples[8] = {
-		Lo, FVector2D(Center.X, Lo.Y), FVector2D(Hi.X, Lo.Y), FVector2D(Hi.X, Center.Y),
-		Hi, FVector2D(Center.X, Hi.Y), FVector2D(Lo.X, Hi.Y), FVector2D(Lo.X, Center.Y)};
-
-	double CLat = 0.0, CLon = 0.0;
-	bool bAll = ScreenToGeo(Center, CLat, CLon);
-	double South = 90.0, North = -90.0, West = 180.0, East = -180.0;
-	for (const FVector2D& S : Samples)
+	double CLat = 0.0, CLon = 0.0, South = 0.0, West = 0.0, North = 0.0, East = 0.0, NsM = 0.0, EwM = 0.0;
+	switch (MeasureRect(FromPx, ToPx, CLat, CLon, South, West, North, East, NsM, EwM))
 	{
-		double Lat = 0.0, Lon = 0.0;
-		bAll = bAll && ScreenToGeo(S, Lat, Lon);
-		South = FMath::Min(South, Lat);
-		North = FMath::Max(North, Lat);
-		West = FMath::Min(West, Lon);
-		East = FMath::Max(East, Lon);
-	}
-	if (!bAll)
-	{
+	case ERectFit::OffGlobe:
 		ShowToast(LOCTEXT("OffGlobe", "지구 위에서 그려 주세요."));
 		return;  // the rectangle and marker stay where they were
-	}
-	if (East - West > 180.0 || South < -80.0 || North > 84.0)
-	{
+	case ERectFit::BadPlace:
 		ShowToast(LOCTEXT("BadPlace", "이 위치에는 훈련지역을 만들 수 없습니다."));
 		return;
+	default:
+		break;
 	}
-	const double CosLat = FMath::Cos(FMath::DegreesToRadians(CLat));
-	const double NsM = (North - South) * 111320.0;
-	const double EwM = (East - West) * 111320.0 * CosLat;
 	if (FMath::Min(NsM, EwM) < MinSideM || FMath::Max(NsM, EwM) > MaxSideM)
 	{
-		ShowToast(FText::Format(LOCTEXT("BadSize", "훈련지역은 한 변 0.5~20 km로 그려 주세요. (지금 {0} × {1} km)"),
-			FText::AsNumber(FMath::RoundToDouble(EwM / 100.0) / 10.0), FText::AsNumber(FMath::RoundToDouble(NsM / 100.0) / 10.0)), 4.f);
+		const bool bSmall = FMath::Min(NsM, EwM) < MinSideM;
+		ShowToast(FText::Format(bSmall
+			? LOCTEXT("TooSmall", "너무 작습니다: 지금 {0} × {1} km. 한 변이 0.5 km 이상이어야 합니다. 더 크게 그리거나 휠로 멀어진 뒤 그려 주세요.")
+			: LOCTEXT("TooBig", "너무 큽니다: 지금 {0} × {1} km. 한 변이 20 km 이하여야 합니다. 더 작게 그리거나 휠로 가까이 간 뒤 그려 주세요."),
+			FText::AsNumber(FMath::RoundToDouble(EwM / 100.0) / 10.0), FText::AsNumber(FMath::RoundToDouble(NsM / 100.0) / 10.0)), 5.f);
 		return;
 	}
 	// Centre -> 1 m MGRS -> centre of that MGRS cell, so the panel's MGRS and lat/lon name the same point.
@@ -1017,7 +1073,10 @@ bool UGeoAreaEditorWidget::DragRectangle(const FVector2D& FromPx, const FVector2
 
 FReply UGeoAreaEditorWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
-	if (InMouseEvent.GetEffectingButton() != EKeys::LeftMouseButton || Shell(ConfirmBox)->GetVisibility() != ESlateVisibility::Collapsed)
+	const FKey Button = InMouseEvent.GetEffectingButton();
+	const bool bLeft = Button == EKeys::LeftMouseButton;
+	if ((!bLeft && Button != EKeys::RightMouseButton && Button != EKeys::MiddleMouseButton)
+		|| bOrbiting || bTurning || bDrawingRect || Shell(ConfirmBox)->GetVisibility() != ESlateVisibility::Collapsed)
 	{
 		return FReply::Unhandled();
 	}
@@ -1030,14 +1089,23 @@ FReply UGeoAreaEditorWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry
 		}
 	}
 	PressPx = LastPx = EventToPx(InGeometry, InMouseEvent);
-	if (bDragMode)
+	PressButton = Button;
+	const bool bTurnGesture = !bLeft || InMouseEvent.IsControlDown();
+	if (bLeft && bDragMode && !bTurnGesture)
 	{
 		bDrawingRect = true;
+		RectSizeText = FText::GetEmpty();
 		SetDragRectVisual(PressPx, PressPx, true);
+	}
+	else if (bTurnGesture)
+	{
+		bTurning = true;
+		if (Pawn) { Pawn->StopMotion(); }
 	}
 	else
 	{
 		bOrbiting = true;
+		if (Pawn) { Pawn->BeginGrab(PressPx); }
 	}
 	return FReply::Handled().CaptureMouse(TakeWidget()).SetUserFocus(TakeWidget());
 }
@@ -1047,7 +1115,11 @@ FReply UGeoAreaEditorWidget::NativeOnMouseMove(const FGeometry& InGeometry, cons
 	const FVector2D Px = EventToPx(InGeometry, InMouseEvent);
 	if (bOrbiting && Pawn)
 	{
-		Pawn->OrbitByPixels(Px - LastPx, InGeometry.GetLocalSize().Y * ViewportScale());
+		Pawn->DragGrab(Px);
+	}
+	else if (bTurning && Pawn)
+	{
+		Pawn->TurnByPixels(Px - LastPx);
 	}
 	else if (bDrawingRect)
 	{
@@ -1065,12 +1137,12 @@ FReply UGeoAreaEditorWidget::NativeOnMouseMove(const FGeometry& InGeometry, cons
 	{
 		CursorText->SetText(FText::GetEmpty());
 	}
-	return bOrbiting || bDrawingRect ? FReply::Handled() : FReply::Unhandled();
+	return bOrbiting || bTurning || bDrawingRect ? FReply::Handled() : FReply::Unhandled();
 }
 
 FReply UGeoAreaEditorWidget::NativeOnMouseButtonUp(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
-	if (InMouseEvent.GetEffectingButton() != EKeys::LeftMouseButton || (!bOrbiting && !bDrawingRect))
+	if (InMouseEvent.GetEffectingButton() != PressButton || (!bOrbiting && !bTurning && !bDrawingRect))
 	{
 		return FReply::Unhandled();
 	}
@@ -1078,24 +1150,88 @@ FReply UGeoAreaEditorWidget::NativeOnMouseButtonUp(const FGeometry& InGeometry, 
 	if (bDrawingRect)
 	{
 		bDrawingRect = false;
+		RectSizeText = FText::GetEmpty();
 		FinishRectangle(PressPx, Px);
 	}
+	if (bOrbiting && Pawn)
+	{
+		Pawn->DragGrab(Px);
+		Pawn->EndGrab();
+	}
 	bOrbiting = false;
+	bTurning = false;
 	return FReply::Handled().ReleaseMouseCapture();
+}
+
+FReply UGeoAreaEditorWidget::NativeOnMouseButtonDoubleClick(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+	// Like Google Earth: a double click flies in towards that point (right button: out).
+	const FKey Button = InMouseEvent.GetEffectingButton();
+	if (bDragMode || !Pawn || (Button != EKeys::LeftMouseButton && Button != EKeys::RightMouseButton))
+	{
+		return NativeOnMouseButtonDown(InGeometry, InMouseEvent);
+	}
+	Pawn->ZoomAt(EventToPx(InGeometry, InMouseEvent), Button == EKeys::LeftMouseButton ? 4.f : -4.f);
+	return FReply::Handled();
 }
 
 FReply UGeoAreaEditorWidget::NativeOnMouseWheel(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
+	WheelAt(EventToPx(InGeometry, InMouseEvent), InMouseEvent.GetWheelDelta());
+	return FReply::Handled();
+}
+
+void UGeoAreaEditorWidget::WheelAt(const FVector2D& Px, float Delta)
+{
 	if (Pawn)
 	{
-		Pawn->Zoom(InMouseEvent.GetWheelDelta());
+		Pawn->ZoomAt(Px, Delta);
 	}
-	return FReply::Handled();
+}
+
+void UGeoAreaEditorWidget::PreviewRect(const FVector2D& FromPx, const FVector2D& ToPx, bool bShow)
+{
+	bDrawingRect = bShow;
+	PressPx = FromPx;
+	LastPx = ToPx;
+	RectSizeText = FText::GetEmpty();
+	SetDragRectVisual(FromPx, ToPx, bShow);
+}
+
+void UGeoAreaEditorWidget::GrabDrag(const FVector2D& FromPx, const FVector2D& ToPx, int32 Steps)
+{
+	if (!Pawn)
+	{
+		return;
+	}
+	Pawn->BeginGrab(FromPx);
+	for (int32 I = 1; I <= FMath::Max(Steps, 1); ++I)
+	{
+		Pawn->DragGrab(FMath::Lerp(FromPx, ToPx, double(I) / FMath::Max(Steps, 1)));
+	}
+	Pawn->EndGrab();
 }
 
 FReply UGeoAreaEditorWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
-	if (InKeyEvent.GetKey() == EKeys::Escape)
+	const FKey Key = InKeyEvent.GetKey();
+	if (Pawn && !InKeyEvent.IsControlDown() && !InKeyEvent.IsAltDown())
+	{
+		int32 W = 0, H = 0;
+		if (APlayerController* PC = GetOwningPlayer())
+		{
+			PC->GetViewportSize(W, H);
+		}
+		const FVector2D Mid(W * 0.5, H * 0.5);
+		// Google Earth's keys: N north up, U straight down, R both; Home shows the whole globe.
+		if (Key == EKeys::N) { Pawn->ResetNorth(false); return FReply::Handled(); }
+		if (Key == EKeys::U) { Pawn->ResetNorth(true); return FReply::Handled(); }
+		if (Key == EKeys::R) { Pawn->ResetNorth(true); return FReply::Handled(); }
+		if (Key == EKeys::Home) { Pawn->ShowWholeGlobe(); return FReply::Handled(); }
+		if (Key == EKeys::PageUp || Key == EKeys::Add) { WheelAt(Mid, 2.f); return FReply::Handled(); }
+		if (Key == EKeys::PageDown || Key == EKeys::Subtract) { WheelAt(Mid, -2.f); return FReply::Handled(); }
+	}
+	if (Key == EKeys::Escape)
 	{
 		if (bDrawingRect)
 		{
@@ -1185,6 +1321,15 @@ void UGeoAreaEditorWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 		ToastUntil = 0.0;
 		Shell(ToastBox)->SetVisibility(ESlateVisibility::Collapsed);
 	}
+	if (bDrawingRect && (LastPx - PressPx).GetAbs().GetMin() >= MinDragPx)
+	{
+		RectSizeText = DescribeRectSize(PressPx, LastPx, bRectSizeOk);
+	}
+	else if (bDrawingRect)
+	{
+		RectSizeText = LOCTEXT("SizeHint", "한 변 0.5~20 km");
+		bRectSizeOk = true;
+	}
 	if (!bDrawingRect && DragRect->GetVisibility() != ESlateVisibility::Collapsed && !bDragMode)
 	{
 		SetDragRectVisual(FVector2D::ZeroVector, FVector2D::ZeroVector, false);
@@ -1213,7 +1358,8 @@ int32 UGeoAreaEditorWidget::NativePaint(const FPaintArgs& Args, const FGeometry&
 			double Lat = 0.0, Lon = 0.0;
 			PointAt(I, Lat, Lon);
 			FVector2D Px;
-			if (GeoToScreen(Lat, Lon, Px))
+			// Points far outside the view (near the horizon or behind a tilted camera) are dropped, not drawn.
+			if (GeoToScreen(Lat, Lon, Px) && FMath::IsFinite(Px.X) && FMath::IsFinite(Px.Y) && FMath::Abs(Px.X) < 1e5 && FMath::Abs(Px.Y) < 1e5)
 			{
 				Run.Add(Px / Scale);
 			}
@@ -1268,7 +1414,41 @@ int32 UGeoAreaEditorWidget::NativePaint(const FPaintArgs& Args, const FGeometry&
 			}
 		}
 	}
-	return Super::NativePaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId + 1, InWidgetStyle, bParentEnabled);
+	const int32 Result = Super::NativePaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId + 1, InWidgetStyle, bParentEnabled);
+
+	// While drawing a rectangle: its size next to the cursor, red with the allowed range when out of it.
+	if (bDrawingRect && !RectSizeText.IsEmpty())
+	{
+		const FLinearColor Edge = bRectSizeOk ? FLinearColor(0.2f, 0.9f, 0.35f, 1.f) : FLinearColor(1.f, 0.3f, 0.25f, 1.f);
+		const FVector2D Lo(FMath::Min(PressPx.X, LastPx.X) / Scale, FMath::Min(PressPx.Y, LastPx.Y) / Scale);
+		const FVector2D Hi(FMath::Max(PressPx.X, LastPx.X) / Scale, FMath::Max(PressPx.Y, LastPx.Y) / Scale);
+		if (!bRectSizeOk)
+		{
+			const TArray<FVector2D> Box = {Lo, FVector2D(Hi.X, Lo.Y), Hi, FVector2D(Lo.X, Hi.Y), Lo};
+			FSlateDrawElement::MakeLines(OutDrawElements, Result + 1, AllottedGeometry.ToPaintGeometry(), Box, ESlateDrawEffect::None, Edge, true, 2.f);
+		}
+		FSlateFontInfo Font = CursorText->GetFont();
+		Font.Size = 14;
+		const FVector2D TextSize = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(RectSizeText, Font);
+		FVector2D At(Hi.X + 10.f, Hi.Y + 6.f);
+		const FVector2D Local = AllottedGeometry.GetLocalSize();
+		float RightEdge = Local.X;
+		const UWidget* Detail = Shell(DetailPanel);
+		if (Detail && Detail->GetVisibility() != ESlateVisibility::Collapsed && SlideAlpha > 0.f)
+		{
+			// Cached geometries are in desktop space (the paint geometry is in window space): convert with our own.
+			RightEdge = GetCachedGeometry().AbsoluteToLocal(Detail->GetCachedGeometry().GetAbsolutePosition()).X;  // keep clear of the open panel
+		}
+		At.X = FMath::Min(At.X, RightEdge - TextSize.X - 16.f);
+		At.Y = FMath::Min(At.Y, Local.Y - TextSize.Y - 12.f);
+		FSlateDrawElement::MakeBox(OutDrawElements, Result + 1,
+			AllottedGeometry.ToPaintGeometry(TextSize + FVector2D(16.f, 8.f), FSlateLayoutTransform(At - FVector2D(8.f, 4.f))),
+			FCoreStyle::Get().GetBrush("WhiteBrush"), ESlateDrawEffect::None, FLinearColor(0.f, 0.f, 0.f, 0.7f));
+		FSlateDrawElement::MakeText(OutDrawElements, Result + 2, AllottedGeometry.ToPaintGeometry(TextSize, FSlateLayoutTransform(At)),
+			RectSizeText, Font, ESlateDrawEffect::None, Edge);
+		return Result + 2;
+	}
+	return Result;
 }
 
 #undef LOCTEXT_NAMESPACE

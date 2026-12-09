@@ -69,6 +69,12 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor")
 	FString AreaServerUrl = TEXT("http://127.0.0.1:8090");
 
+	/** Earth imagery on the area editor's globe: a folder made by Tools/make_earth_imagery.py (imagery.json and
+	 *  {z}/{x}/{y}.jpg tiles, read from disk, no network), relative to the project's Content folder. Missing or
+	 *  empty: the plain globe. Command line override: -geoareaimagery=<folder> */
+	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor")
+	FString AreaEditorImagery = TEXT("Imagery/Earth");
+
 	/** The area editor level the lobby's "훈련지역 편집" button opens. */
 	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor")
 	FString AreaEditorMap = TEXT("/Game/Maps/L_AreaEditor");

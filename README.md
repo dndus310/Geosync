@@ -79,14 +79,24 @@ URL 옵션: `?StartPlayers=N`(시작 인원), `?MaxPlayers=N`(최대 인원), `?
 대기실의 **훈련지역 편집** 버튼은 로비 서버를 나가 `L_AreaEditor`(혼자 쓰는 레벨)로 갑니다. **로비로**를 누르면 같은 로비 서버에 다시 접속합니다. 방장이었다면 나갈 때 방장이 넘어갑니다. 설계는 사양서 「GeoSync50 훈련지역 편집 화면 사양서」를 따릅니다.
 
 - 왼쪽 목록은 훈련지역 서버(`Tools/AreaServer`)에서 받아 오고 5초마다 바뀐 것만 다시 받습니다. 서버가 꺼져 있으면 그렇다고 알리고 5초마다 다시 연결합니다.
-- 가운데는 WGS84 타원체 지구(Cesium `FromEllipsoid`, 네트워크 없음)와 위도·경도 격자입니다. 끌면 돌고 휠로 확대합니다. 훈련지역마다 마커가 있고, 저장된 것은 진하게, 저장 안 된 초안은 흐리게 보입니다. 지구 뒤편 마커는 그리지 않습니다.
-- **+ 훈련지역 생성**: 서버에 올리기 전의 초안("새 훈련지역 N")을 만들고 오른쪽 패널을 엽니다. **사각 드래그**를 켜고 지구 위에 사각형을 그리면 중심 → MGRS(1 m) → 그 칸의 중심 위도·경도가 정해지고 흐린 마커가 생깁니다(한 변 0.5~20 km).
+- 가운데는 WGS84 타원체 지구(Cesium `FromEllipsoid`, 네트워크 없음)와 위도·경도 격자입니다. 처음에는 한반도 위 20,000 km에서 지구 전체가 보입니다. 지구 사진이 있으면 그 위에 입힙니다(아래 「지구 사진」). 훈련지역마다 마커가 있고, 저장된 것은 진하게, 저장 안 된 초안은 흐리게 보입니다. 지구 뒤편 마커는 그리지 않습니다.
+- 조작은 Google Earth와 같습니다.
+
+  | 입력 | 동작 |
+  | --- | --- |
+  | 왼쪽 드래그 | 잡은 땅이 커서를 따라 움직입니다. 빠르게 놓으면 관성으로 조금 더 돌다 멈춥니다. |
+  | 휠, PageUp/PageDown | 커서 아래 지점을 향해 부드럽게 확대·축소합니다(한 칸 0.75배, 300 m~40,000 km). |
+  | 더블클릭(왼쪽/오른쪽) | 그 지점으로 확대/축소합니다. |
+  | 오른쪽·가운데 드래그, Ctrl+왼쪽 드래그 | 좌우로 방향을 돌리고 위아래로 기울입니다(가까울수록 더 기울어지고, 3,000 km 밖에서는 기울지 않음). |
+  | N / U / R | 북쪽 위로 / 똑바로 내려다보기 / 둘 다 |
+  | Home | 지구 전체 보기 |
+- **+ 훈련지역 생성**: 서버에 올리기 전의 초안("새 훈련지역 N")을 만들고 오른쪽 패널을 엽니다. **사각 드래그**를 켜고 지구 위에 사각형을 그리면 중심 → MGRS(1 m) → 그 칸의 중심 위도·경도가 정해지고 흐린 마커가 생깁니다. 한 변은 0.5~20 km입니다. 사각 드래그를 켜면 화면 폭이 약 40 km인 높이로 내려가고(200 km보다 높거나 3 km보다 낮을 때), 그리는 동안 커서 옆에 크기(예: `5.9 × 4.3 km`)가 보입니다. 범위를 벗어나면 테두리와 글자가 빨갛게 바뀌고 "너무 큼(한 변 20 km 이하)"처럼 알려 줍니다. 사각 드래그가 켜져 있을 때도 휠과 오른쪽 드래그는 그대로 씁니다.
 - 이름은 목록·패널·마커에 글자마다 함께 바뀌고, 겹치면 패널에 알립니다(대소문자·앞뒤 공백 무시). **생성하기**로 서버에 올리면 마커가 진해지고 버튼이 **편집하기**로 바뀝니다. 저장된 항목의 이름은 Enter로 서버에 반영합니다. **삭제**는 확인을 받습니다.
 - **편집하기**는 지형편집레벨(`TerrainEditorMap`, 아직 없음)을 엽니다. 지금은 "아직 준비되지 않았습니다"를 알립니다.
 
-설정(`DefaultGame.ini`): `AreaServerUrl`(명령줄 `-AreaServerUrl=`), `AreaEditorMap`, 위젯 클래스 3개, `TerrainEditorMap`. 작성자 이름은 `-geouser=이름`, 없으면 Windows 사용자 이름입니다.
+설정(`DefaultGame.ini`): `AreaServerUrl`(명령줄 `-AreaServerUrl=`), `AreaEditorMap`, 위젯 클래스 3개, `TerrainEditorMap`, `AreaEditorImagery`(명령줄 `-geoareaimagery=폴더`). 작성자 이름은 `-geouser=이름`, 없으면 Windows 사용자 이름입니다.
 
-시험용 명령줄(`L_AreaEditor`): `-geoareacreate=이름,위도,경도`, `-geoarearename=이전|새 이름`, `-geoareadelete=이름`, `-geoareatype=이름|글자`, `-geoareapick=이름`, `-geoareaflyto=위도,경도,km`, `-geoareacreatedelay=초`, `-geoareaback=초`, `-geoareashot`, `-geoareaquit=초`. 대기실에서는 `-geoopenareaeditor[=초]`.
+시험용 명령줄(`L_AreaEditor`): `-geoareacreate=이름,위도,경도`, `-geoarearename=이전|새 이름`, `-geoareadelete=이름`, `-geoareatype=이름|글자`, `-geoareapick=이름`, `-geoareaflyto=위도,경도,km`, `-geoareagrab=dx,dy`(화면 가운데에서 왼쪽 드래그, 잡은 지점이 커서 아래에 남는지 기록), `-geoareasizes`(작은·중간·큰 사각형의 크기 표시를 기록하고 찍음), `-geoareawheel=N`(가운데에서 휠 N칸, 음수는 축소), `-geoareaev=값`(노출 조정), `-geoareacreatedelay=초`, `-geoareaback=초`, `-geoareashot`, `-geoareaquit=초`. 대기실에서는 `-geoopenareaeditor[=초]`.
 
 화면을 고칠 때는 디자인 생성기를 고친 뒤 다시 가져옵니다(에디터를 닫고).
 
@@ -97,6 +107,16 @@ python -I Tools/ui/make_area_editor_design.py
 ```
 
 맵은 `Tools/create_area_editor_map.py`로 만듭니다(`create_maps.py`는 L_World를 다시 만들므로 따로 둡니다).
+
+#### 지구 사진
+
+지구 전체를 담은 2:1 사진(경도 -180°~180°, 위도 90°~-90°, 예: NASA Blue Marble Next Generation, 퍼블릭 도메인, 출처 "NASA Earth Observatory")을 타일로 잘라 `Content/Imagery/Earth`에 두면 지구에 입혀집니다. 디스크에서 읽고(`file:///`) 네트워크는 쓰지 않습니다. 패키지에는 `Imagery` 폴더가 그대로 들어갑니다(`DirectoriesToAlwaysStageAsNonUFS`). 폴더가 없으면 사진 없는 지구로 뜹니다.
+
+```powershell
+python -I Tools/make_earth_imagery.py <지구사진.jpg> --source "NASA Blue Marble NG (public domain)"
+```
+
+512 px 타일, 뿌리 2×1, 원본 해상도까지만 단계를 만듭니다(21600×10800이면 0~4단계, 가장 고운 단계가 적도에서 약 2.4 km/px).
 
 ## 검증
 

@@ -35,6 +35,7 @@ def main():
     sun.light_component.set_atmosphere_sun_light(True)
     sun.light_component.set_editor_property("intensity", 6.0)
     sky = spawn(unreal.SkyLight, label="SkyLight")
+    sky.root_component.set_mobility(unreal.ComponentMobility.MOVABLE)  # real-time capture needs it (else "lighting needs to be rebuilt")
     sky.light_component.set_editor_property("real_time_capture", True)
     sky.light_component.set_editor_property("intensity", 1.5)
     # The georeference puts the earth's centre at the world origin; the default atmosphere puts the planet's top

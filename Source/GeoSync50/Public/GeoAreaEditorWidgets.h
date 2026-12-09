@@ -113,6 +113,14 @@ public:
 	void TypeName(const FString& Name, bool bCommit);
 	/** A whole rectangle drag in viewport pixels, through the same code as the mouse. */
 	bool DragRectangle(const FVector2D& FromPx, const FVector2D& ToPx);
+	/** One mouse wheel step at a viewport pixel, as the wheel handler does (tests). */
+	void WheelAt(const FVector2D& Px, float Delta);
+	/** A left-button drag of the globe from one viewport pixel to another in Steps moves, as the mouse does (tests). */
+	void GrabDrag(const FVector2D& FromPx, const FVector2D& ToPx, int32 Steps);
+	/** Shows (or ends) a rectangle being drawn from FromPx to ToPx, as a held mouse button does, with its live size label (tests). */
+	void PreviewRect(const FVector2D& FromPx, const FVector2D& ToPx, bool bShow);
+	/** The size readout shown while drawing a rectangle from FromPx to ToPx (tests and the live label). */
+	FText DescribeRectSize(const FVector2D& FromPx, const FVector2D& ToPx, bool& bOutOk) const;
 
 	/** Viewport pixels <-> ground (WGS84 ellipsoid). */
 	bool ScreenToGeo(const FVector2D& Px, double& OutLat, double& OutLon) const;
@@ -130,6 +138,7 @@ protected:
 	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 	virtual FReply NativeOnMouseMove(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 	virtual FReply NativeOnMouseButtonUp(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
+	virtual FReply NativeOnMouseButtonDoubleClick(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 	virtual FReply NativeOnMouseWheel(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
 	virtual int32 NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
@@ -202,6 +211,10 @@ private:
 	void RequestList(bool bForce);
 	void CommitRename();
 	void FinishRectangle(const FVector2D& FromPx, const FVector2D& ToPx);
+	enum class ERectFit : uint8 { Ok, OffGlobe, BadPlace };
+	/** Ground bounds and size of a screen rectangle (8 edge samples and the centre). */
+	ERectFit MeasureRect(const FVector2D& FromPx, const FVector2D& ToPx, double& OutCLat, double& OutCLon,
+		double& OutSouth, double& OutWest, double& OutNorth, double& OutEast, double& OutNsM, double& OutEwM) const;
 	void UpdateMarkers();
 	void SetDragRectVisual(const FVector2D& FromPx, const FVector2D& ToPx, bool bVisible);
 	float ViewportScale() const;
@@ -213,8 +226,10 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UGeoAreaEditorModel> Model;
 	UPROPERTY(Transient) TObjectPtr<AGeoAreaEditorPawn> Pawn;
 	UPROPERTY(Transient) TObjectPtr<UGeoAreaServerSubsystem> Server;
-	TSubclassOf<UGeoAreaListItemWidget> ItemClass;
-	TSubclassOf<UGeoAreaMarkerWidget> MarkerClass;
+	// UPROPERTY: in a packaged game nothing else holds these Widget Blueprint classes until a row or marker exists,
+	// so the first garbage collection freed them and the next CreateWidget (or the TSubclassOf check) crashed.
+	UPROPERTY(Transient) TSubclassOf<UGeoAreaListItemWidget> ItemClass;
+	UPROPERTY(Transient) TSubclassOf<UGeoAreaMarkerWidget> MarkerClass;
 	UPROPERTY(Transient) TMap<FString, TObjectPtr<UGeoAreaListItemWidget>> Rows;
 	UPROPERTY(Transient) TMap<FString, TObjectPtr<UGeoAreaMarkerWidget>> Markers;
 
@@ -226,7 +241,12 @@ private:
 	UPROPERTY(Transient, VisibleInstanceOnly, Category = "State") bool bDetailOpen = false;
 	UPROPERTY(Transient, VisibleInstanceOnly, Category = "State") float SlideAlpha = 0.f;
 	UPROPERTY(Transient, VisibleInstanceOnly, Category = "State") bool bDragMode = false;
-	bool bOrbiting = false;
+	bool bOrbiting = false;  // left drag: the ground under the cursor follows it
+	bool bTurning = false;   // right, middle or Ctrl+left drag: heading and tilt
+	FKey PressButton;
+	/** Live size label while drawing a rectangle. */
+	FText RectSizeText;
+	bool bRectSizeOk = true;
 	bool bDrawingRect = false;
 	bool bSuppressNameEvent = false;
 	FVector2D PressPx = FVector2D::ZeroVector;

@@ -1,6 +1,13 @@
 #include "GeoAreaEditorController.h"
 
 #include "Cesium3DTileset.h"
+#include "CesiumUrlTemplateRasterOverlay.h"
+#include "Dom/JsonObject.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 #include "CesiumGeoreference.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -18,6 +25,52 @@
 #include "UnrealClient.h"
 
 // ---------------------------------------------------------------- game mode
+
+namespace
+{
+	/** Drapes the local Earth imagery (Tools/make_earth_imagery.py) over the globe; false when there is none. */
+	bool AddEarthImagery(ACesium3DTileset* Globe)
+	{
+		FString Dir = UGeoSyncSettings::Get().AreaEditorImagery;
+		FParse::Value(FCommandLine::Get(), TEXT("-geoareaimagery="), Dir);
+		if (Dir.IsEmpty())
+		{
+			return false;
+		}
+		if (FPaths::IsRelative(Dir))
+		{
+			Dir = FPaths::Combine(FPaths::ProjectContentDir(), Dir);
+		}
+		Dir = FPaths::ConvertRelativePathToFull(Dir);
+		FString Json;
+		TSharedPtr<FJsonObject> Info;
+		if (!FFileHelper::LoadFileToString(Json, *FPaths::Combine(Dir, TEXT("imagery.json")))
+			|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Info) || !Info.IsValid())
+		{
+			UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: no Earth imagery in %s (Tools/make_earth_imagery.py makes it), plain globe"), *Dir);
+			return false;
+		}
+		UCesiumUrlTemplateRasterOverlay* Overlay = NewObject<UCesiumUrlTemplateRasterOverlay>(Globe, TEXT("EarthImagery"));
+		FString Ext = TEXT("jpg");
+		Info->TryGetStringField(TEXT("format"), Ext);
+		Dir.ReplaceInline(TEXT("\\"), TEXT("/"));
+		// file:/// is read by Cesium's own asset accessor: nothing goes over the network.
+		Overlay->TemplateUrl = FString::Printf(TEXT("file:///%s/{z}/{x}/{reverseY}.%s"), *Dir, *Ext);
+		Overlay->Projection = ECesiumUrlTemplateRasterOverlayProjection::Geographic;
+		Overlay->bSpecifyTilingScheme = true;
+		Overlay->RootTilesX = Info->GetIntegerField(TEXT("rootTilesX"));
+		Overlay->RootTilesY = Info->GetIntegerField(TEXT("rootTilesY"));
+		Overlay->MinimumLevel = 0;
+		Overlay->MaximumLevel = Info->GetIntegerField(TEXT("maxLevel"));
+		Overlay->TileWidth = Overlay->TileHeight = Info->GetIntegerField(TEXT("tileSize"));
+		Overlay->MaterialLayerKey = TEXT("Overlay0");
+		Globe->AddInstanceComponent(Overlay);
+		Overlay->RegisterComponent();
+		UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: Earth imagery %s (levels 0-%d, %s)"), *Dir, Overlay->MaximumLevel,
+			*Info->GetStringField(TEXT("source")));
+		return true;
+	}
+}
 
 AGeoAreaEditorGameMode::AGeoAreaEditorGameMode()
 {
@@ -42,7 +95,7 @@ void AGeoAreaEditorGameMode::StartPlay()
 	}
 	if (FApp::CanEverRender())
 	{
-		// The whole globe as the WGS84 ellipsoid: no imagery, no network, nothing leaves the PC.
+		// The whole globe as the WGS84 ellipsoid, with local Earth imagery when there is some: no network, nothing leaves the PC.
 		FActorSpawnParameters Params;
 		Params.Name = TEXT("Globe_Ellipsoid");
 		Params.ObjectFlags |= RF_Transient;
@@ -50,7 +103,8 @@ void AGeoAreaEditorGameMode::StartPlay()
 		Globe->SetGeoreference(Georeference);
 		Globe->SetCreatePhysicsMeshes(false);
 		Globe->SetTilesetSource(ETilesetSource::FromEllipsoid);
-		UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: globe = WGS84 ellipsoid tileset"));
+		const bool bImagery = AddEarthImagery(Globe);
+		UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: globe = WGS84 ellipsoid tileset%s"), bImagery ? TEXT(" with Earth imagery") : TEXT(""));
 	}
 	Super::StartPlay();
 }
@@ -175,6 +229,12 @@ void AGeoAreaEditorController::BuildScript()
 	auto Loaded = [S]() { return S->IsListLoaded(); };
 	auto Idle = [S]() { return !S->IsBusy() && !S->IsDetailSliding(); };
 
+	Steps.Add({TEXT("start"), [] { return true; }, [this, P]
+	{
+		UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: start view lat=%.3f lon=%.3f alt=%.0f km"), P->GetLatitude(), P->GetLongitude(), P->GetAltitudeM() / 1000.0);
+		Shot(TEXT("start"));
+	}, 2.f});
+
 	FString Fly;
 	if (FParse::Value(Cmd, TEXT("-geoareaflyto="), Fly, false))
 	{
@@ -290,6 +350,83 @@ void AGeoAreaEditorController::BuildScript()
 		Steps.Add({TEXT("delete"), Idle, [S] { S->PressDelete(); }, 1.f});
 		Steps.Add({TEXT("confirm"), [] { return true; }, [this, S] { Shot(TEXT("confirm")); S->PressConfirmYes(); }, 0.5f});
 		Steps.Add({TEXT("deleted"), Idle, [this, S] { UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: after delete: markers: %s"), *DescribeMarkers(S)); Shot(TEXT("deleted")); }, 1.f});
+	}
+
+	// -geoareagrab=dx,dy: a left drag of the globe from the screen centre by (dx, dy) pixels; the ground point
+	// grabbed at the centre must end up under the cursor.
+	FString Grab;
+	if (FParse::Value(Cmd, TEXT("-geoareagrab="), Grab, false))
+	{
+		TArray<FString> V;
+		Grab.ParseIntoArray(V, TEXT(","));
+		const FVector2D D = V.Num() == 2 ? FVector2D(FCString::Atod(*V[0]), FCString::Atod(*V[1])) : FVector2D(200.0, 0.0);
+		TSharedRef<FVector4d> Grabbed = MakeShared<FVector4d>(0, 0, 0, 0);  // lat, lon, cursor x, cursor y
+		Steps.Add({TEXT("grab"), [P] { return !P->IsMoving(); }, [this, S, P, D, Grabbed]
+		{
+			int32 W = 0, H = 0; GetViewportSize(W, H);
+			const FVector2D C(W * 0.5, H * 0.5);
+			double Lat0 = 0, Lon0 = 0;
+			S->ScreenToGeo(C, Lat0, Lon0);
+			*Grabbed = FVector4d(Lat0, Lon0, C.X + D.X, C.Y + D.Y);
+			S->GrabDrag(C, C + D, 12);
+			P->StopMotion();  // the scripted drag takes no time, so its "flick" is meaningless: check where it put the ground
+		}, 0.3f});
+		Steps.Add({TEXT("grabbed"), [] { return true; }, [this, S, P, D, Grabbed]
+		{
+			double Lat1 = 0, Lon1 = 0;
+			const bool bHit = S->ScreenToGeo(FVector2D(Grabbed->Z, Grabbed->W), Lat1, Lon1);
+			UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: grab (%.0f,%.0f): grabbed lat=%.5f lon=%.5f, under the cursor after: lat=%.5f lon=%.5f (%s), camera lat=%.4f lon=%.4f heading=%.2f"),
+				D.X, D.Y, Grabbed->X, Grabbed->Y, Lat1, Lon1, bHit ? TEXT("hit") : TEXT("sky"), P->GetLatitude(), P->GetLongitude(), P->GetHeading());
+			Shot(TEXT("grab"));
+		}, 1.f});
+	}
+
+	// -geoareasizes: the live size label for a small, a medium and a large rectangle at the current view.
+	if (FParse::Param(Cmd, TEXT("geoareasizes")))
+	{
+		Steps.Add({TEXT("sizes"), [P] { return !P->IsMoving(); }, [this, S]
+		{
+			int32 W = 0, H = 0; GetViewportSize(W, H);
+			const FVector2D C(W * 0.5, H * 0.5);
+			for (const FVector2D Half : {FVector2D(4, 3), FVector2D(110, 80), FVector2D(W * 0.45, H * 0.45)})
+			{
+				bool bOk = false;
+				const FText T = S->DescribeRectSize(C - Half, C + Half, bOk);
+				UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: size of %.0fx%.0f px: '%s' (%s)"), Half.X * 2, Half.Y * 2, *T.ToString(), bOk ? TEXT("ok") : TEXT("out"));
+			}
+			S->PreviewRect(C - FVector2D(110, 80), C + FVector2D(110, 80), true);
+		}, 0.2f});
+		Steps.Add({TEXT("size ok"), [] { return true; }, [this, S]
+		{
+			Shot(TEXT("size ok"));
+			int32 W = 0, H = 0; GetViewportSize(W, H);
+			S->PreviewRect(FVector2D(W * 0.3, H * 0.2), FVector2D(W * 0.9, H * 0.85), true);
+		}, 0.5f});
+		Steps.Add({TEXT("size big"), [] { return true; }, [this, S]
+		{
+			Shot(TEXT("size big"));
+		}, 0.5f});
+		Steps.Add({TEXT("size end"), [] { return true; }, [S] { S->PreviewRect(FVector2D::ZeroVector, FVector2D::ZeroVector, false); }, 0.5f});
+	}
+
+	// -geoareawheel=N: N mouse wheel steps at the screen centre (negative zooms out), one every 0.05 s.
+	int32 Wheel = 0;
+	if (FParse::Value(Cmd, TEXT("-geoareawheel="), Wheel) && Wheel != 0)
+	{
+		for (int32 I = 0; I < FMath::Abs(Wheel); ++I)
+		{
+			Steps.Add({TEXT("wheel"), [] { return true; }, [this, S, Wheel]
+			{
+				int32 W = 0, H = 0;
+				GetViewportSize(W, H);
+				S->WheelAt(FVector2D(W * 0.5, H * 0.5), Wheel > 0 ? 1.f : -1.f);
+			}, 0.05f});
+		}
+		Steps.Add({TEXT("wheeled"), [] { return true; }, [this, P]
+		{
+			UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: after wheel: camera at lat=%.4f lon=%.4f alt=%.0f m"), P->GetLatitude(), P->GetLongitude(), P->GetAltitudeM());
+			Shot(TEXT("wheel"));
+		}, 1.5f});
 	}
 
 	float BackAfter = -1.f;
