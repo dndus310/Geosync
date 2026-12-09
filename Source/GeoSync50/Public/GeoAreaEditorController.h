@@ -16,6 +16,19 @@ class GEOSYNC50_API AGeoAreaEditorGameMode : public AGameModeBase
 public:
 	AGeoAreaEditorGameMode();
 	virtual void StartPlay() override;
+
+	/**
+	 * Shows the detail imagery (part of Korea) only when the camera is close enough for it to matter. From far
+	 * away its whole picture shrinks to a few pixels and the GPU's smallest mip (its average colour) gets stretched
+	 * over a whole globe tile as a tinted rectangle. Called every frame with the camera's distance in metres.
+	 */
+	void UpdateDetailImagery(double CameraRangeM);
+
+private:
+	UPROPERTY(Transient)
+	TObjectPtr<class UCesiumRasterOverlay> DetailOverlay;
+	double DetailSizeM = 0.0;  // the detail rectangle's longer side
+	bool bDetailShown = true;
 };
 
 /**

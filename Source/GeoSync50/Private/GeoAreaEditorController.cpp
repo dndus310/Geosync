@@ -33,11 +33,11 @@ namespace
 	 * {z}/{x}/{y} pictures) over the globe as one Cesium overlay layer; false when the folder has none.
 	 * A "rectangle" in imagery.json bounds the layer (the detail of part of Korea); without one it covers the earth.
 	 */
-	bool AddImagery(ACesium3DTileset* Globe, FString Dir, const TCHAR* LayerKey, const TCHAR* What)
+	UCesiumUrlTemplateRasterOverlay* AddImagery(ACesium3DTileset* Globe, FString Dir, const TCHAR* LayerKey, const TCHAR* What)
 	{
 		if (Dir.IsEmpty())
 		{
-			return false;
+			return nullptr;
 		}
 		if (FPaths::IsRelative(Dir))
 		{
@@ -50,7 +50,7 @@ namespace
 			|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Info) || !Info.IsValid())
 		{
 			UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: no %s imagery in %s"), What, *Dir);
-			return false;
+			return nullptr;
 		}
 		UCesiumUrlTemplateRasterOverlay* Overlay = NewObject<UCesiumUrlTemplateRasterOverlay>(Globe, FName(FString(What) + TEXT("Imagery")));
 		FString Ext = TEXT("jpg");
@@ -79,19 +79,7 @@ namespace
 		UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: %s imagery %s as %s (W %.4f S %.4f E %.4f N %.4f, levels 0-%d, %s)"), What, *Dir, LayerKey,
 			Overlay->RectangleWest, Overlay->RectangleSouth, Overlay->RectangleEast, Overlay->RectangleNorth, Overlay->MaximumLevel,
 			*Info->GetStringField(TEXT("source")));
-		return true;
-	}
-
-	/** The Earth picture under everything, then the sharper detail of part of Korea on top where there is one. */
-	bool AddEarthImagery(ACesium3DTileset* Globe)
-	{
-		const UGeoSyncSettings& Settings = UGeoSyncSettings::Get();
-		FString Earth = Settings.AreaEditorImagery, Detail = Settings.AreaEditorDetailImagery;
-		FParse::Value(FCommandLine::Get(), TEXT("-geoareaimagery="), Earth);
-		FParse::Value(FCommandLine::Get(), TEXT("-geoareadetail="), Detail);
-		const bool bEarth = AddImagery(Globe, Earth, TEXT("Overlay0"), TEXT("Earth"));
-		AddImagery(Globe, Detail, TEXT("Overlay1"), TEXT("Detail"));
-		return bEarth;
+		return Overlay;
 	}
 }
 
@@ -126,10 +114,47 @@ void AGeoAreaEditorGameMode::StartPlay()
 		Globe->SetGeoreference(Georeference);
 		Globe->SetCreatePhysicsMeshes(false);
 		Globe->SetTilesetSource(ETilesetSource::FromEllipsoid);
-		const bool bImagery = AddEarthImagery(Globe);
+		// The Earth picture under everything, then the sharper detail of part of Korea on top where there is one.
+		const UGeoSyncSettings& Settings = UGeoSyncSettings::Get();
+		FString Earth = Settings.AreaEditorImagery, Detail = Settings.AreaEditorDetailImagery;
+		FParse::Value(FCommandLine::Get(), TEXT("-geoareaimagery="), Earth);
+		FParse::Value(FCommandLine::Get(), TEXT("-geoareadetail="), Detail);
+		const bool bImagery = AddImagery(Globe, Earth, TEXT("Overlay0"), TEXT("Earth")) != nullptr;
+		DetailOverlay = AddImagery(Globe, Detail, TEXT("Overlay1"), TEXT("Detail"));
+		if (UCesiumUrlTemplateRasterOverlay* D = Cast<UCesiumUrlTemplateRasterOverlay>(DetailOverlay))
+		{
+			const double MidLat = FMath::DegreesToRadians((D->RectangleSouth + D->RectangleNorth) * 0.5);
+			DetailSizeM = FMath::Max((D->RectangleEast - D->RectangleWest) * 111320.0 * FMath::Cos(MidLat),
+				(D->RectangleNorth - D->RectangleSouth) * 110574.0);
+		}
 		UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: globe = WGS84 ellipsoid tileset%s"), bImagery ? TEXT(" with Earth imagery") : TEXT(""));
 	}
 	Super::StartPlay();
+}
+
+void AGeoAreaEditorGameMode::UpdateDetailImagery(double CameraRangeM)
+{
+	if (!DetailOverlay || DetailSizeM <= 0.0)
+	{
+		return;
+	}
+	// On within 6 times the layer's size, off beyond 8 (no flicker in between).
+	const bool bShow = bDetailShown ? CameraRangeM < DetailSizeM * 8.0 : CameraRangeM < DetailSizeM * 6.0;
+	if (bShow == bDetailShown)
+	{
+		return;
+	}
+	bDetailShown = bShow;
+	if (bShow)
+	{
+		DetailOverlay->Activate(true);
+	}
+	else
+	{
+		DetailOverlay->Deactivate();
+	}
+	UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: detail imagery %s at %.0f km (layer %.0f km)"), bShow ? TEXT("shown") : TEXT("hidden"),
+		CameraRangeM / 1000.0, DetailSizeM / 1000.0);
 }
 
 // ---------------------------------------------------------------- controller
@@ -170,6 +195,13 @@ void AGeoAreaEditorController::PlayerTick(float DeltaTime)
 	if (!Screen && IsLocalController() && GetPawn() && FApp::CanEverRender() && GEngine && GEngine->GameViewport)
 	{
 		BuildScreen();
+	}
+	if (const AGeoAreaEditorPawn* P = Cast<AGeoAreaEditorPawn>(GetPawn()))
+	{
+		if (AGeoAreaEditorGameMode* GM = GetWorld()->GetAuthGameMode<AGeoAreaEditorGameMode>())
+		{
+			GM->UpdateDetailImagery(P->GetRangeM());
+		}
 	}
 	TickScript(DeltaTime);
 }
