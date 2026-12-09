@@ -115,9 +115,9 @@ python -I Tools/ui/make_area_editor_design.py
 저장소에 들어 있는 타일(682장, 21.5 MB)은 NASA Earth Observatory의 Blue Marble Next Generation w/ Topography and Bathymetry, 2004년 6월판 21600×10800 JPEG(27.9 MB, 퍼블릭 도메인)으로 만들었습니다. 원본은 `_downloads/`(git 제외)에 두고 다시 만듭니다.
 
 ```powershell
-New-Item -ItemType Directory -Force _downloadsluemarble
-curl.exe -L -o _downloadsluemarble\world.topo.bathy.200406.3x21600x10800.jpg https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/june/world.topo.bathy.200406.3x21600x10800.jpg
-python -I Tools/make_earth_imagery.py _downloadsluemarble\world.topo.bathy.200406.3x21600x10800.jpg --source "NASA Earth Observatory, Blue Marble Next Generation w/ Topography and Bathymetry, June 2004 (public domain)"
+New-Item -ItemType Directory -Force _downloads/bluemarble
+curl.exe -L -o _downloads/bluemarble/world.topo.bathy.200406.3x21600x10800.jpg https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/june/world.topo.bathy.200406.3x21600x10800.jpg
+python -I Tools/make_earth_imagery.py _downloads/bluemarble/world.topo.bathy.200406.3x21600x10800.jpg --source "NASA Earth Observatory, Blue Marble Next Generation w/ Topography and Bathymetry, June 2004 (public domain)"
 ```
 
 512 px 타일, 뿌리 2×1, 원본 해상도까지만 단계를 만듭니다(21600×10800이면 0~4단계, 가장 고운 단계가 적도에서 약 2.4 km/px). 그래서 수백 km 높이까지는 선명하고, 100 km보다 가까우면 흐려집니다.
