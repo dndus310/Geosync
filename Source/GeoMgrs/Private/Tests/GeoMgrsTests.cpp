@@ -33,7 +33,7 @@ namespace
 	constexpr double UtmToleranceM = 0.01;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGeoMgrsUtmVectorsTest, "GeoSync50.Mgrs.UtmAndMgrsMatchReference",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGeoMgrsUtmVectorsTest, "Geosync.Mgrs.UtmAndMgrsMatchReference",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ServerContext | EAutomationTestFlags::EngineFilter)
 bool FGeoMgrsUtmVectorsTest::RunTest(const FString& Parameters)
 {
@@ -70,7 +70,7 @@ bool FGeoMgrsUtmVectorsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGeoMgrsRoundTripTest, "GeoSync50.Mgrs.RoundTripAndTruncation",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGeoMgrsRoundTripTest, "Geosync.Mgrs.RoundTripAndTruncation",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ServerContext | EAutomationTestFlags::EngineFilter)
 bool FGeoMgrsRoundTripTest::RunTest(const FString& Parameters)
 {
@@ -112,7 +112,7 @@ bool FGeoMgrsRoundTripTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGeoFrameVectorsTest, "GeoSync50.Frame.UnrealToGeodeticMatchesReference",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGeoFrameVectorsTest, "Geosync.Frame.UnrealToGeodeticMatchesReference",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ServerContext | EAutomationTestFlags::EngineFilter)
 bool FGeoFrameVectorsTest::RunTest(const FString& Parameters)
 {
@@ -132,7 +132,7 @@ bool FGeoFrameVectorsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGeoMgrsFixTest, "GeoSync50.Fix.MakeAndNetSerialize",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGeoMgrsFixTest, "Geosync.Fix.MakeAndNetSerialize",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ServerContext | EAutomationTestFlags::EngineFilter)
 bool FGeoMgrsFixTest::RunTest(const FString& Parameters)
 {

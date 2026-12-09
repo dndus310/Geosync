@@ -2,7 +2,7 @@
  "schema": "dwocanvas/2",
  "source": {
   "tool": "hand",
-  "adapter": "geosync50-area-editor/1",
+  "adapter": "geosync-area-editor/1",
   "mode": "extract",
   "file": "AreaEditor",
   "x-generator": "Tools/ui/make_area_editor_design.py"
@@ -18,7 +18,7 @@
    "name": "AreaEditor",
    "kind": "screen",
    "target": "/Game/UI/AreaEditor/WBP_AreaEditor",
-   "parentClass": "/Script/GeoSync50.GeoAreaEditorWidget",
+   "parentClass": "/Script/Geosync.GeoAreaEditorWidget",
    "root": {
     "id": "F:AreaEditor",
     "name": "AreaEditor",
@@ -2256,7 +2256,7 @@
    "name": "AreaListItem",
    "kind": "screen",
    "target": "/Game/UI/AreaEditor/WBP_AreaListItem",
-   "parentClass": "/Script/GeoSync50.GeoAreaListItemWidget",
+   "parentClass": "/Script/Geosync.GeoAreaListItemWidget",
    "root": {
     "id": "F:AreaListItem",
     "name": "AreaListItem",
@@ -2427,7 +2427,7 @@
    "name": "AreaMarker",
    "kind": "screen",
    "target": "/Game/UI/AreaEditor/WBP_AreaMarker",
-   "parentClass": "/Script/GeoSync50.GeoAreaMarkerWidget",
+   "parentClass": "/Script/Geosync.GeoAreaMarkerWidget",
    "root": {
     "id": "F:AreaMarker",
     "name": "AreaMarker",

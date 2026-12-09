@@ -1,6 +1,6 @@
 # Area Server
 
-훈련지역 목록을 보관하는 FastAPI 서버입니다. 로비의 **훈련지역 편집** 화면(`L_AreaEditor`)이 목록을 받아 오고, 새 훈련지역을 추가하고, 이름을 바꾸고, 삭제합니다. 데이터는 SQLite(`areas.db`, WAL)에 저장합니다. 인터넷이 없는 폐쇄망에서도 Swagger UI(`static/swagger`, Apache-2.0)가 동작합니다. UE 쪽 클라이언트는 `Source/GeoSync50/Private/GeoAreaServerSubsystem.cpp`입니다.
+훈련지역 목록을 보관하는 FastAPI 서버입니다. 로비의 **훈련지역 편집** 화면(`L_AreaEditor`)이 목록을 받아 오고, 새 훈련지역을 추가하고, 이름을 바꾸고, 삭제합니다. 데이터는 SQLite(`areas.db`, WAL)에 저장합니다. 인터넷이 없는 폐쇄망에서도 Swagger UI(`static/swagger`, Apache-2.0)가 동작합니다. UE 쪽 클라이언트는 `Source/Geosync/Private/GeoAreaServerSubsystem.cpp`입니다.
 
 ## 실행
 

@@ -1,6 +1,6 @@
-"""Creates the GeoSync50 maps. Run inside the editor:
+"""Creates the Geosync maps. Run inside the editor:
 
-UnrealEditor-Cmd.exe GeoSync50.uproject -run=pythonscript -script="<path>/Tools/create_maps.py" -unattended -nosplash
+UnrealEditor-Cmd.exe Geosync.uproject -run=pythonscript -script="<path>/Tools/create_maps.py" -unattended -nosplash
 
 L_Lobby       empty lobby (GeoLobbyGameMode via GlobalDefaultGameMode)
 L_Transition  empty seamless-travel transition map

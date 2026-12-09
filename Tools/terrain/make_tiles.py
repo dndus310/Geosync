@@ -27,7 +27,7 @@ import terrain_common as tc
 
 TILE_QUADS = tc.TILE_QUADS
 TILE_VERTS = TILE_QUADS + 1
-GENERATOR = "GeoSync50 make_tiles.py"
+GENERATOR = "Geosync make_tiles.py"
 TILESET_VERSION = "1.1"
 GLTF_VERSION = "2.0"
 

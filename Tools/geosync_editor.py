@@ -13,7 +13,7 @@ import unreal
 import geosync_paths as gp
 
 PROJECT_DIR = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
-LOG_PREFIX = "GeoSync50: "
+LOG_PREFIX = "Geosync: "
 
 
 def project_path(*parts):

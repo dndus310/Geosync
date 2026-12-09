@@ -1,6 +1,6 @@
 """Settings of the area server: where things are and the limits of a training area. No other module holds them.
 
-The limits are a contract with the game (Source/GeoSync50): the name length equals the editor's own limit
+The limits are a contract with the game (Source/Geosync): the name length equals the editor's own limit
 (UGeoAreaEditorSettings, Naming.MaxChars) and the latitude range is the MGRS range.
 """
 
@@ -14,7 +14,7 @@ ENV_DB = "AREA_SERVER_DB"   # path of the SQLite file; default: areas.db next to
 DEFAULT_DB_FILE = "areas.db"
 DEFAULT_PORT = 8090         # also in run_server.bat, Tools/geosync_paths.py and the game's AreaServerUrl
 
-APP_TITLE = "GeoSync50 Area Server"
+APP_TITLE = "Geosync Area Server"
 APP_VERSION = "0.1.0"
 
 # Self-hosted Swagger UI: works without internet (FastAPI's default /docs loads from a CDN)

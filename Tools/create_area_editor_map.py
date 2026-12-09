@@ -1,6 +1,6 @@
 """Creates /Game/Maps/L_AreaEditor, the training-area editor level. Run inside the editor:
 
-UnrealEditor-Cmd.exe GeoSync50.uproject -run=pythonscript -script="<path>/Tools/create_area_editor_map.py" -unattended -nosplash
+UnrealEditor-Cmd.exe Geosync.uproject -run=pythonscript -script="<path>/Tools/create_area_editor_map.py" -unattended -nosplash
 
 The level is only lights and a CesiumGeoreference with its origin at the earth's centre (true origin), so the whole
 globe is in one frame. AGeoAreaEditorGameMode (DefaultEngine.ini GameModeMapPrefixes) spawns the WGS84 ellipsoid

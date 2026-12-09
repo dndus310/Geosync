@@ -1,5 +1,5 @@
 """
-Training area server for GeoSync50: the shared list of training areas behind the area editor screen.
+Training area server for Geosync: the shared list of training areas behind the area editor screen.
 
 Same approach as the TestGLTF asset server (Tools/AssetServer there): FastAPI + one SQLite file, JSON over REST,
 self-hosted Swagger UI, offline install from a wheels folder.

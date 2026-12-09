@@ -1,7 +1,7 @@
 """Checks that GeoMgrs (used by the server, without Cesium) converts Unreal positions exactly like
 Cesium for Unreal does on clients. Run inside the editor:
 
-UnrealEditor-Cmd.exe GeoSync50.uproject -run=pythonscript -script="<path>/Tools/verify_cesium_frame.py" -unattended -nosplash
+UnrealEditor-Cmd.exe Geosync.uproject -run=pythonscript -script="<path>/Tools/verify_cesium_frame.py" -unattended -nosplash
 
 Writes Saved/cesium_frame_check.json and logs PASS or FAIL.
 """
@@ -79,7 +79,7 @@ def main():
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=1)
-    unreal.log("GeoSync50 cesium frame check %s: %d points, worst lon %.3g deg, lat %.3g deg, h %.3g m -> %s"
+    unreal.log("Geosync cesium frame check %s: %d points, worst lon %.3g deg, lat %.3g deg, h %.3g m -> %s"
                % ("PASS" if ok else "FAIL", len(points), worst["lon"], worst["lat"], worst["h"], out))
 
 

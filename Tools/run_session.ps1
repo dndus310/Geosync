@@ -6,7 +6,7 @@ MGRS fixes it receives. Afterwards Tools/compare_mgrs_logs.py checks they all ag
 
   powershell -File Tools\run_session.ps1 -Bots 8 -MaxPlayers 8 -Seconds 90
 
--ClientExe runs the clients from a packaged build (Packaged\Windows\GeoSync50.exe) instead of the
+-ClientExe runs the clients from a packaged build (Packaged\Windows\Geosync.exe) instead of the
 editor; the server stays UnrealEditor.exe -server.
 
 -HostStart tests the host's Start instead of the automatic start: the server waits for MaxPlayers
@@ -28,7 +28,7 @@ param(
 	[string]$ShotGo = "",          # MGRS for the rendering client to GeoGo to (e.g. Namsan 52SCG2228857923)
 	[int]$TilePort = 8080,
 	[string]$Engine = "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor.exe",
-	[string]$ClientExe = "",       # packaged client, e.g. Packaged\Windows\GeoSync50.exe
+	[string]$ClientExe = "",       # packaged client, e.g. Packaged\Windows\Geosync.exe
 	[int]$MinFreeMB = 0,           # stop starting clients when available memory drops below this
 	[int]$LobbyTimeout = 0,        # lobby leaves this many seconds after the first login (with whoever joined)
 	[int]$BotMaxFps = 30,          # frame cap for headless bots (uncapped, 50 of them starve each other's startup)
@@ -44,7 +44,7 @@ $ErrorActionPreference = "Stop"
 # Paths are relative to the project folder unless they say otherwise; the Python side keeps the same names
 # in Tools\geosync_paths.py (it cannot be imported here).
 $Cfg = @{
-	ProjectFile        = "GeoSync50.uproject"
+	ProjectFile        = "Geosync.uproject"
 	SessionsDir        = "Saved\Sessions"
 	RunNameFormat      = "yyyyMMdd-HHmmss"
 	LogsDir            = "Saved\Logs"
@@ -57,8 +57,8 @@ $Cfg = @{
 	LocalHost          = "127.0.0.1"
 	TilesetFile        = "tileset.json"
 	BotName            = "Bot"                     # -NAME=Bot<i>
-	# A packaged client: <folder>\GeoSync50.exe is a stub that starts this one (relative to the stub's folder).
-	PackagedGameExe    = "GeoSync50\Binaries\Win64\GeoSync50.exe"
+	# A packaged client: <folder>\Geosync.exe is a stub that starts this one (relative to the stub's folder).
+	PackagedGameExe    = "Geosync\Binaries\Win64\Geosync.exe"
 	# Under Tools
 	Python             = "python"
 	VenvPython         = ".venv\Scripts\python.exe"
@@ -77,7 +77,7 @@ $Cfg = @{
 	ShotAfterSec       = 25      # -geoshot=
 	LobbyShownText     = "Lobby screen shown"      # the client's log line (GeoLobbyScreen.cpp)
 }
-# The game's own command line switches (Source\GeoSync50\Public\GeoPlayOptions.h): change them together.
+# The game's own command line switches (Source\Geosync\Public\GeoPlayOptions.h): change them together.
 $Opt = @{
 	Bot       = "-geobot"
 	MgrsLog   = "-geomgrslog"
@@ -96,11 +96,11 @@ $Run = Join-Path $PSScriptRoot ("..\$($Cfg.SessionsDir)\" + (Get-Date -Format $C
 New-Item -ItemType Directory -Force $Run | Out-Null
 $Run = Resolve-Path $Run
 if ($StartPlayers -lt 0) { $StartPlayers = if ($HostStart) { $MaxPlayers } else { $Bots } }
-# A packaged client keeps its logs and screenshots under <exe folder>\GeoSync50\Saved.
+# A packaged client keeps its logs and screenshots under <exe folder>\Geosync\Saved.
 $ClientSaved = $null
 if ($ClientExe) {
 	$ClientExe = (Resolve-Path $ClientExe).Path
-	# Packaged\Windows\GeoSync50.exe only starts GeoSync50\Binaries\Win64\GeoSync50.exe as a child process,
+	# Packaged\Windows\Geosync.exe only starts Geosync\Binaries\Win64\Geosync.exe as a child process,
 	# which Stop-Process on the stub leaves running: start the real game executable directly.
 	$real = Join-Path (Split-Path $ClientExe) $Cfg.PackagedGameExe
 	if (Test-Path $real) { $ClientExe = $real }

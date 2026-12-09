@@ -5,7 +5,7 @@
     __dwookit.bat canvas-import  Design/AreaEditor.dwocanvas.json
 
 Three Widget Blueprints come out under /Game/UI/AreaEditor, each with a C++ parent that holds the behaviour
-(Source/GeoSync50/Public/GeoAreaEditorWidgets.h). Every node a parent binds has `widgetName` equal to the
+(Source/Geosync/Public/GeoAreaEditorWidgets.h). Every node a parent binds has `widgetName` equal to the
 BindWidget field name, so DwoCanvas checks the binding when it imports.
 
 Only solid fills, inside strokes and corner radius are used, so every widget is a standard UMG widget and the
@@ -27,12 +27,12 @@ OUT = os.path.join(HERE, "..", "..", *gp.AREA_EDITOR_DESIGN_PARTS)
 # ---------------------------------------------------------------- the document
 
 SCHEMA = "dwocanvas/2"
-SOURCE = {"tool": "hand", "adapter": "geosync50-area-editor/1", "mode": "extract",
+SOURCE = {"tool": "hand", "adapter": "geosync-area-editor/1", "mode": "extract",
           "file": "AreaEditor", "x-generator": "Tools/ui/make_area_editor_design.py"}
 CAPABILITIES = ["layout.flow", "layout.constraints", "stable-ids"]
 JSON_INDENT = 1
 ASSET_FOLDER = "/Game/UI/AreaEditor"      # where the Widget Blueprints go
-PARENT_MODULE = "/Script/GeoSync50"       # their C++ parents (GeoAreaEditorWidgets.h)
+PARENT_MODULE = "/Script/Geosync"       # their C++ parents (GeoAreaEditorWidgets.h)
 
 # ---------------------------------------------------------------- design tokens
 

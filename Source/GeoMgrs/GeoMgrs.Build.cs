@@ -1,7 +1,7 @@
 using System.IO;
 using UnrealBuildTool;
 
-// MGRS / UTM / local-frame conversions for GeoSync50.
+// MGRS / UTM / local-frame conversions for Geosync.
 // Wraps GeographicLib 2.7 (MIT, ThirdParty/GeographicLib) so the rest of the game never sees
 // GeographicLib headers or its exceptions. Used by both the dedicated server and clients.
 public class GeoMgrs : ModuleRules

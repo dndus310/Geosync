@@ -47,7 +47,7 @@ TERRAIN_DIR = project_path(*TERRAIN_PARTS)
 
 # ---------------------------------------------------------------- DefaultGame.ini
 
-SETTINGS_SECTION = "/Script/GeoSync50.GeoSyncSettings"   # UGeoSyncSettings
+SETTINGS_SECTION = "/Script/Geosync.GeoSyncSettings"   # UGeoSyncSettings
 KEY_ORIGIN_LATITUDE = "OriginLatitude"
 KEY_ORIGIN_LONGITUDE = "OriginLongitude"
 KEY_ORIGIN_HEIGHT = "OriginHeight"

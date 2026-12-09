@@ -1,6 +1,6 @@
 """Puts the baked terrain into L_World. Run inside the editor after Tools/terrain/bake_terrain.py:
 
-UnrealEditor-Cmd.exe GeoSync50.uproject -run=pythonscript -script="<path>/Tools/import_terrain.py" -unattended -nosplash -AllowCommandletRendering
+UnrealEditor-Cmd.exe Geosync.uproject -run=pythonscript -script="<path>/Tools/import_terrain.py" -unattended -nosplash -AllowCommandletRendering
 
 * Removes the 10 km placeholder floor and any earlier terrain actors.
 * Terrain_Collision: Landscape from Saved/Terrain/bake/heightmap.r16, hidden in game. The server and

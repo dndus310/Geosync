@@ -1,0 +1,95 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DeveloperSettings.h"
+#include "GeoMgrs.h"
+#include "GeoSyncSettings.generated.h"
+
+/**
+ * Project settings for Geosync (Config/DefaultGame.ini, section /Script/Geosync.GeoSyncSettings).
+ * Server and clients must use the same origin: it defines the shared Unreal frame.
+ */
+UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Geosync"))
+class GEOSYNC_API UGeoSyncSettings : public UDeveloperSettings
+{
+	GENERATED_BODY()
+
+public:
+	/** Georeference origin latitude (deg). Must match the CesiumGeoreference in the world map. */
+	UPROPERTY(Config, EditAnywhere, Category = "Region")
+	double OriginLatitude = 37.5665;
+
+	/** Georeference origin longitude (deg). */
+	UPROPERTY(Config, EditAnywhere, Category = "Region")
+	double OriginLongitude = 126.9780;
+
+	/** WGS84 ellipsoidal height (m) of Unreal Z = 0. */
+	UPROPERTY(Config, EditAnywhere, Category = "Region")
+	double OriginHeight = 0.0;
+
+	/** Half the side of the square play region (m). MGRS input outside it is refused. */
+	UPROPERTY(Config, EditAnywhere, Category = "Region")
+	double RegionHalfSizeM = 5000.0;
+
+	/**
+	 * Geoid undulation N (m) used for elevation (H = h - N), the region mean written by
+	 * Tools/terrain/bake_terrain.py --set-origin-height. 0 means elevations are ellipsoidal heights.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Region")
+	double GeoidUndulationM = 0.0;
+
+	/**
+	 * 3D Tiles terrain clients load (Tools/terrain/serve_tiles.py). Command line override: -geotiles=<url>.
+	 * The dedicated server and clients without rendering never load tiles; they collide with the Landscape.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Region")
+	FString TerrainTilesetUrl = TEXT("http://127.0.0.1:8080/tileset.json");
+
+	/** Players needed (all ready) before the lobby travels to the world map. URL option: ?StartPlayers= */
+	UPROPERTY(Config, EditAnywhere, Category = "Lobby")
+	int32 PlayersToStart = 50;
+
+	/** Seconds after the first login before the lobby starts anyway; 0 = wait. URL option: ?LobbyTimeout= */
+	UPROPERTY(Config, EditAnywhere, Category = "Lobby")
+	float LobbyTimeoutSeconds = 0.f;
+
+	/** Map the lobby travels to. */
+	UPROPERTY(Config, EditAnywhere, Category = "Lobby")
+	FString WorldMap = TEXT("/Game/Maps/L_World");
+
+	/** How often the server recomputes every player's MGRS fix. */
+	UPROPERTY(Config, EditAnywhere, Category = "MGRS")
+	float MgrsUpdateHz = 5.f;
+
+	/** How often the server appends every player's fix to Saved/Logs/mgrs-server-*.jsonl; 0 = off. */
+	UPROPERTY(Config, EditAnywhere, Category = "MGRS")
+	float MgrsLogIntervalSeconds = 1.f;
+
+	/** Training area server (Tools/AreaServer). Command line override: -AreaServerUrl=http://host:port */
+	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor")
+	FString AreaServerUrl = TEXT("http://127.0.0.1:8090");
+
+	// The globe's picture layers (Imagery/Earth, Imagery/Korea) are UGeoAreaEditorSettings::ImageryLayers.
+
+	/** The area editor level the lobby's "훈련지역 편집" button opens. */
+	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor")
+	FString AreaEditorMap = TEXT("/Game/Maps/L_AreaEditor");
+
+	/** Widget Blueprints made by DwoCanvas from Design/AreaEditor.dwocanvas.json. */
+	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor", meta = (MetaClass = "/Script/Geosync.GeoAreaEditorWidget"))
+	FSoftClassPath AreaEditorWidget = FSoftClassPath(TEXT("/Game/UI/AreaEditor/WBP_AreaEditor.WBP_AreaEditor_C"));
+
+	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor", meta = (MetaClass = "/Script/Geosync.GeoAreaListItemWidget"))
+	FSoftClassPath AreaListItemWidget = FSoftClassPath(TEXT("/Game/UI/AreaEditor/WBP_AreaListItem.WBP_AreaListItem_C"));
+
+	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor", meta = (MetaClass = "/Script/Geosync.GeoAreaMarkerWidget"))
+	FSoftClassPath AreaMarkerWidget = FSoftClassPath(TEXT("/Game/UI/AreaEditor/WBP_AreaMarker.WBP_AreaMarker_C"));
+
+	/** Terrain editor level that "편집하기" opens with ?areaid=<id>. Empty until that level exists. */
+	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor")
+	FString TerrainEditorMap;
+
+	FGeoOrigin GetOrigin() const { return FGeoOrigin{OriginLatitude, OriginLongitude, OriginHeight}; }
+
+	static const UGeoSyncSettings& Get() { return *GetDefault<UGeoSyncSettings>(); }
+};
