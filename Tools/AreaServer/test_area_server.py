@@ -1,5 +1,5 @@
 """
-Checks E-1..E-4 of the area editor spec against a real server process (uvicorn on a free port, temporary DB).
+Checks E-1..E-4 of the area editor spec and P-1 (the list page) against a real server process (uvicorn on a free port, temporary DB).
 
   python test_area_server.py [--python <python with fastapi+uvicorn>]
 
@@ -7,6 +7,7 @@ E-1 list / create / rename / delete answer the documented status codes
 E-2 20 concurrent creates with the same name (case and spaces differ): exactly one 201, the rest 409 name_taken
 E-3 PATCH / DELETE with an old rev: 409 stale
 E-4 GET /areas?if_rev=<current>: 304 with an empty body
+P-1 GET / is the list page (HTML that reads /areas) and GET /info names the database this server holds
 Exit code 0 when every check passes. Prints one JSON object with the results.
 """
 
@@ -152,6 +153,13 @@ def main() -> int:
         sold, bold, _ = c.call("GET", f"/areas?if_rev={cur['list_rev'] - 1}")
         check("E-4", s304 == NOT_MODIFIED and raw304 == b"" and sold == OK and bold["list_rev"] == cur["list_rev"],
               {"same_rev": s304, "body_bytes": len(raw304), "older_rev": sold})
+
+        # P-1
+        with urllib.request.urlopen(c.base + "/", timeout=REQUEST_TIMEOUT_S) as r:
+            page_status, page_type, page = r.status, r.headers.get_content_type(), r.read().decode("utf-8")
+        sinfo, binfo, _ = c.call("GET", "/info")
+        check("P-1", page_status == OK and page_type == "text/html" and '"/areas"' in page
+              and sinfo == OK and binfo["db"] == env[ENV_DB], {"page": [page_status, page_type], "info": binfo})
     finally:
         server.terminate()
         server.wait(STOP_TIMEOUT_S)

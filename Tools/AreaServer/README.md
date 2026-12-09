@@ -9,7 +9,7 @@ run_server.bat          (포트 8090)
 run_server.bat 9090     (포트 지정)
 ```
 
-처음 실행하면 `.venv`를 만들고 `requirements.txt`의 패키지를 설치합니다. 폐쇄망에서는 인터넷이 되는 PC에서 `pip download -r requirements.txt -d wheels`로 받은 `wheels` 폴더를 옆에 두면 그것으로 설치합니다. 이후 `http://localhost:8090/docs`를 엽니다.
+처음 실행하면 `.venv`를 만들고 `requirements.txt`의 패키지를 설치합니다. 폐쇄망에서는 인터넷이 되는 PC에서 `pip download -r requirements.txt -d wheels`로 받은 `wheels` 폴더를 옆에 두면 그것으로 설치합니다. 이후 `http://localhost:8090/`을 열면 저장된 훈련지역이 표로 보입니다(읽기 전용, 5초마다 갱신, 위쪽에 이 서버가 쓰는 DB 파일 경로). API를 직접 실행해 보려면 `http://localhost:8090/docs`를 엽니다.
 
 - DB 위치를 바꾸려면 환경 변수 `AREA_SERVER_DB`에 경로를 줍니다(시험할 때 쓰는 DB를 따로 둘 때).
 - 다른 PC에서 접속하려면 Windows 방화벽에서 해당 포트를 허용합니다.
@@ -25,6 +25,8 @@ run_server.bat 9090     (포트 지정)
 | PATCH | `/areas/{id}` | `{name, rev}` | 항목. `rev`가 지금 값과 다르면 409 `stale`, 이름이 겹치면 409 `name_taken` |
 | DELETE | `/areas/{id}?rev=N` | | `{"id", "deleted": true, "list_rev"}`. `rev`가 다르면 409 `stale`, 없으면 404 |
 | GET | `/health` | | `{"ok": true}` |
+| GET | `/` | | 저장된 훈련지역 표(HTML, `static/index.html`). `/areas`를 읽어 그립니다 |
+| GET | `/info` | | `{"title", "version", "db"}`. `db`는 이 서버가 쓰는 SQLite 파일 경로 |
 
 - 항목: `id`, `name`, `author`, `created_at`, `updated_at`(UTC ISO 8601), `center_lat`, `center_lon`, `mgrs`(1 m, 공백 없음), `bounds`(`south`, `west`, `north`, `east`), `rev`.
 - 이름 규칙: 앞뒤 공백을 지우고 NFC로 맞춘 뒤 1~40자, 제어 문자 금지. 중복 검사는 대소문자를 구분하지 않습니다(casefold)(`name_key` UNIQUE). 어기면 422(`name_empty`, `name_too_long`, `name_control`).

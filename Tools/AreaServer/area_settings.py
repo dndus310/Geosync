@@ -23,6 +23,7 @@ STATIC_URL = "/static"
 SWAGGER_JS_URL = STATIC_URL + "/swagger/swagger-ui-bundle.js"
 SWAGGER_CSS_URL = STATIC_URL + "/swagger/swagger-ui.css"
 SWAGGER_FAVICON_URL = "data:,"
+LIST_PAGE = STATIC_DIR / "index.html"   # served at /: the stored areas as a table
 
 NAME_MAX = 40       # characters, after trimming and NFC; the game's editor uses the same number
 AUTHOR_MAX = 64

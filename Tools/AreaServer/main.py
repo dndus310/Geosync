@@ -9,7 +9,7 @@ self-hosted Swagger UI, offline install from a wheels folder.
 - Every item has a rev; PATCH and DELETE must send the rev they saw, otherwise 409 stale (no silent overwrite).
 - list_rev rises on every change; GET /areas?if_rev=N answers 304 with no body while nothing changed.
 
-Run:  run_server.bat [port]   (default 8090)
+Run:  run_server.bat [port]   (default 8090); http://localhost:8090/ lists what is stored, /docs is the API
       .venv\\Scripts\\python -m uvicorn main:app --host 0.0.0.0 --port 8090
 DB:   areas.db next to this file, or the path in AREA_SERVER_DB.
 
@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 
 from fastapi import FastAPI, Query, Request, Response
 from fastapi.openapi.docs import get_swagger_ui_html
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 import area_rules as rules
@@ -50,6 +50,18 @@ if cfg.STATIC_DIR.is_dir():
 def area_error(request: Request, error: rules.AreaError):
     # The same body FastAPI gives an HTTPException: {"detail": {"code", "message"}}
     return JSONResponse({"detail": error.detail()}, status_code=error.status)
+
+
+@app.get("/", include_in_schema=False)
+def list_page():
+    """The stored training areas as a page (read-only; it reads GET /areas)."""
+    return FileResponse(cfg.LIST_PAGE)
+
+
+@app.get("/info", include_in_schema=False)
+def info():
+    """Which database this server holds: the page shows it, so a test server is not taken for the real one."""
+    return {"title": cfg.APP_TITLE, "version": cfg.APP_VERSION, "db": str(settings.db_path)}
 
 
 @app.get("/docs", include_in_schema=False)

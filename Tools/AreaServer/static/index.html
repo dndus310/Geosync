@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GeoSync50 훈련지역</title>
+<style>
+  :root { color-scheme: light dark; --line: rgba(128, 128, 128, 0.3); --dim: rgba(128, 128, 128, 0.95); }
+  body { font: 14px/1.5 "Segoe UI", "Malgun Gothic", sans-serif; margin: 24px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  #status { color: var(--dim); margin-bottom: 16px; }
+  #status.error { color: #d9534f; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; min-width: 100%; }
+  th, td { text-align: left; padding: 6px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font-weight: 600; color: var(--dim); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.mono { font-family: Consolas, monospace; }
+  #empty { color: var(--dim); padding: 24px 0; }
+  nav { margin-top: 20px; }
+  nav a { margin-right: 16px; }
+</style>
+</head>
+<body>
+<h1>훈련지역</h1>
+<div id="status">불러오는 중</div>
+<div class="scroll">
+  <table id="table" hidden>
+    <thead><tr>
+      <th>이름</th><th>작성자</th><th>작성일 (UTC)</th><th>수정일 (UTC)</th><th>MGRS</th>
+      <th class="num">위도</th><th class="num">경도</th><th class="num">남</th><th class="num">서</th>
+      <th class="num">북</th><th class="num">동</th><th class="num">rev</th><th>id</th>
+    </tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</div>
+<div id="empty" hidden>저장된 훈련지역이 없습니다.</div>
+<nav><a href="/docs">API 문서 (Swagger)</a><a href="/areas">JSON으로 보기</a></nav>
+<script>
+// Read-only view of what the server holds: GET /info once, GET /areas?if_rev= every few seconds.
+const REFRESH_MS = 5000;
+const DEGREES = 6;   // decimals of a latitude or longitude
+const COLUMNS = [
+  { of: a => a.name },
+  { of: a => a.author },
+  { of: a => a.created_at.replace("T", " ").replace("Z", "") },
+  { of: a => a.updated_at.replace("T", " ").replace("Z", "") },
+  { of: a => a.mgrs, cls: "mono" },
+  { of: a => a.center_lat.toFixed(DEGREES), cls: "num" },
+  { of: a => a.center_lon.toFixed(DEGREES), cls: "num" },
+  { of: a => a.bounds.south.toFixed(DEGREES), cls: "num" },
+  { of: a => a.bounds.west.toFixed(DEGREES), cls: "num" },
+  { of: a => a.bounds.north.toFixed(DEGREES), cls: "num" },
+  { of: a => a.bounds.east.toFixed(DEGREES), cls: "num" },
+  { of: a => String(a.rev), cls: "num" },
+  { of: a => a.id, cls: "mono" },
+];
+const $ = id => document.getElementById(id);
+let listRev = null;
+let dbPath = "";
+
+function say(text, isError) {
+  $("status").textContent = text;
+  $("status").className = isError ? "error" : "";
+}
+
+function show(list) {
+  listRev = list.list_rev;
+  const rows = $("rows");
+  rows.replaceChildren(...list.items.map(area => {
+    const tr = document.createElement("tr");
+    for (const column of COLUMNS) {
+      const td = document.createElement("td");
+      td.textContent = column.of(area);   // textContent: a name is shown as typed, never as markup
+      if (column.cls) td.className = column.cls;
+      tr.append(td);
+    }
+    return tr;
+  }));
+  $("table").hidden = list.items.length === 0;
+  $("empty").hidden = list.items.length !== 0;
+  say(`${list.items.length}개 · list_rev ${listRev} · DB ${dbPath} · ${new Date().toLocaleTimeString()} 기준`);
+}
+
+async function refresh() {
+  try {
+    if (!dbPath) dbPath = (await (await fetch("/info")).json()).db;
+    const query = listRev === null ? "" : `?if_rev=${listRev}`;
+    const answer = await fetch("/areas" + query);
+    if (answer.status === 200) show(await answer.json());
+    else if (answer.status !== 304) say(`서버가 ${answer.status}로 답했습니다.`, true);
+    else if ($("status").className) listRev = null, await refresh();   // back after an error: draw again
+  } catch (error) {
+    say("서버에 연결할 수 없습니다. 다시 연결하는 중입니다.", true);
+  }
+}
+
+refresh();
+setInterval(refresh, REFRESH_MS);
+</script>
+</body>
+</html>
