@@ -112,11 +112,15 @@ python -I Tools/ui/make_area_editor_design.py
 
 지구 전체를 담은 2:1 사진(경도 -180°~180°, 위도 90°~-90°, 예: NASA Blue Marble Next Generation, 퍼블릭 도메인, 출처 "NASA Earth Observatory")을 타일로 잘라 `Content/Imagery/Earth`에 두면 지구에 입혀집니다. 디스크에서 읽고(`file:///`) 네트워크는 쓰지 않습니다. 패키지에는 `Imagery` 폴더가 그대로 들어갑니다(`DirectoriesToAlwaysStageAsNonUFS`). 폴더가 없으면 사진 없는 지구로 뜹니다.
 
+저장소에 들어 있는 타일(682장, 21.5 MB)은 NASA Earth Observatory의 Blue Marble Next Generation w/ Topography and Bathymetry, 2004년 6월판 21600×10800 JPEG(27.9 MB, 퍼블릭 도메인)으로 만들었습니다. 원본은 `_downloads/`(git 제외)에 두고 다시 만듭니다.
+
 ```powershell
-python -I Tools/make_earth_imagery.py <지구사진.jpg> --source "NASA Blue Marble NG (public domain)"
+New-Item -ItemType Directory -Force _downloadsluemarble
+curl.exe -L -o _downloadsluemarble\world.topo.bathy.200406.3x21600x10800.jpg https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/june/world.topo.bathy.200406.3x21600x10800.jpg
+python -I Tools/make_earth_imagery.py _downloadsluemarble\world.topo.bathy.200406.3x21600x10800.jpg --source "NASA Earth Observatory, Blue Marble Next Generation w/ Topography and Bathymetry, June 2004 (public domain)"
 ```
 
-512 px 타일, 뿌리 2×1, 원본 해상도까지만 단계를 만듭니다(21600×10800이면 0~4단계, 가장 고운 단계가 적도에서 약 2.4 km/px).
+512 px 타일, 뿌리 2×1, 원본 해상도까지만 단계를 만듭니다(21600×10800이면 0~4단계, 가장 고운 단계가 적도에서 약 2.4 km/px). 그래서 수백 km 높이까지는 선명하고, 100 km보다 가까우면 흐려집니다.
 
 ## 검증
 

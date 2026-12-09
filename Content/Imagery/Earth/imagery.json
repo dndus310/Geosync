@@ -1,0 +1,13 @@
+{
+  "format": "jpg",
+  "tileSize": 512,
+  "rootTilesX": 2,
+  "rootTilesY": 1,
+  "maxLevel": 4,
+  "yOrigin": "north",
+  "sourceSize": [
+    21600,
+    10800
+  ],
+  "source": "NASA Earth Observatory, Blue Marble Next Generation w/ Topography and Bathymetry, June 2004 (public domain)"
+}
