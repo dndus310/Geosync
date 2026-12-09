@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geosync 설계 보고서</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #ffffff; --panel: #f5f6f8; --text: #1c2330; --dim: #5b6677; --line: #d9dde4; --accent: #2f6fed;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #12151b; --panel: #1a1f28; --text: #e6e9ee; --dim: #9aa5b5; --line: #2c3340; --accent: #6ea0ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.65 "Segoe UI", "Malgun Gothic", sans-serif; }
+  .page { display: grid; grid-template-columns: 260px minmax(0, 1fr); max-width: 1500px; margin: 0 auto; }
+  nav { position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; padding: 24px 16px; border-right: 1px solid var(--line); font-size: 13px; }
+  nav h2 { font-size: 12px; margin: 18px 0 6px; color: var(--dim); font-weight: 600; }
+  nav a { display: block; padding: 3px 8px; color: var(--text); text-decoration: none; border-radius: 4px; }
+  nav a:hover { background: var(--panel); color: var(--accent); }
+  main { padding: 32px 40px 80px; min-width: 0; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 21px; margin: 56px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 36px 0 6px; }
+  p { margin: 8px 0; max-width: 900px; }
+  .lead { color: var(--dim); }
+  code { font-family: Consolas, "D2Coding", monospace; font-size: 0.92em; background: var(--panel); padding: 1px 5px; border-radius: 4px; }
+  table { border-collapse: collapse; margin: 12px 0; max-width: 1000px; }
+  th, td { text-align: left; vertical-align: top; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+  th { color: var(--dim); font-weight: 600; white-space: nowrap; }
+  .diagram { margin: 14px 0 8px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; }
+  pre.mermaid { margin: 0; text-align: center; font-family: Consolas, monospace; font-size: 13px; white-space: pre; }
+  pre.mermaid:not([data-processed]) { text-align: left; color: var(--dim); }
+  .note { color: var(--dim); font-size: 13.5px; }
+  #offline { display: none; margin: 16px 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+  @media (max-width: 900px) { .page { grid-template-columns: 1fr; } nav { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); } main { padding: 20px; } }
+  @media print { nav { display: none; } .page { display: block; } .diagram { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<div class="page">
+<nav>
+  <strong>Geosync 설계 보고서</strong>
+  <h2>1. 소프트웨어 설계</h2>
+  <a href="#s-system">1.1 시스템 구성</a>
+  <a href="#s-modules">1.2 모듈과 의존</a>
+  <a href="#s-layers">1.3 게임 모듈의 층</a>
+  <a href="#s-maps">1.4 맵과 게임 모드</a>
+  <a href="#s-class-area">1.5 클래스: 훈련지역 편집</a>
+  <a href="#s-class-play">1.6 클래스: 로비와 세계</a>
+  <a href="#s-config">1.7 값이 있는 곳</a>
+  <a href="#s-tools">1.8 Tools 구조</a>
+  <h2>2. 기능 단위 설계</h2>
+  <a href="#f-lobby">2.1 대기실: 입장·준비·시작</a>
+  <a href="#f-host">2.2 방장과 자동 시작</a>
+  <a href="#f-spawn">2.3 세계 맵 스폰</a>
+  <a href="#f-mgrs">2.4 MGRS 동기화</a>
+  <a href="#f-geogo">2.5 MGRS 지점으로 이동</a>
+  <a href="#f-terrain">2.6 지형 표시</a>
+  <a href="#f-compose">2.7 편집 화면 조립</a>
+  <a href="#f-sync">2.8 훈련지역 목록 동기화</a>
+  <a href="#f-create">2.9 훈련지역 생성</a>
+  <a href="#f-rename">2.10 이름 변경과 삭제</a>
+  <a href="#f-camera">2.11 지구 카메라 조작</a>
+  <a href="#f-imagery">2.12 사진 층</a>
+  <a href="#f-server">2.13 훈련지역 서버</a>
+  <a href="#f-terrain-pipe">2.14 지형 파이프라인</a>
+  <a href="#f-imagery-pipe">2.15 사진 타일 파이프라인</a>
+  <a href="#f-session">2.16 세션 검증</a>
+</nav>
+<main>
+
+<h1>Geosync 설계 보고서</h1>
+<p class="lead">언리얼 엔진 5.7 · Cesium for Unreal · 전용 서버 50인 · 2026-12-10 기준 소스</p>
+<p>Geosync는 한국 공개 지리 자료로 만든 지형 위에서 최대 50명이 전용 서버에 접속하고, 서버가 계산한 MGRS 위치를 모든 클라이언트가 똑같이 보는 프로젝트입니다. 대기실에서 훈련지역 편집 화면으로 나가 지구본 위에 훈련지역을 만들고, 그 목록은 별도의 훈련지역 서버에 둡니다.</p>
+<p>1장은 전체 구조(시스템, 모듈, 층, 클래스)를, 2장은 기능 하나하나가 어떤 순서로 동작하는지를 그립니다. 그림의 이름은 소스의 클래스·파일 이름과 같습니다.</p>
+<div id="offline">그림은 Mermaid로 그립니다. 지금은 Mermaid 스크립트를 불러오지 못해 그림 대신 원문이 보입니다. 인터넷에 연결된 상태에서 다시 열면 그림으로 보입니다.</div>
+
+<!-- ===================================================================== -->
+<h2 id="s-design">1. 소프트웨어 설계</h2>
+
+<h3 id="s-system">1.1 시스템 구성</h3>
+<p>실행되는 것은 네 가지입니다. 게임 서버와 클라이언트는 같은 프로젝트의 빌드이고, 훈련지역 서버와 타일 서버는 <code>Tools</code>의 Python 프로그램입니다.</p>
+<div class="diagram"><pre class="mermaid">
+flowchart LR
+  subgraph PC["클라이언트 PC (최대 50대)"]
+    Client["Geosync 클라이언트<br/>패키지 실행 파일"]
+    Imagery[("Content/Imagery<br/>사진 타일 파일")]
+  end
+  subgraph HOST["서버 PC"]
+    Game["게임 전용 서버<br/>UnrealEditor -server<br/>UDP 7777"]
+    Tiles["타일 서버<br/>serve_tiles.py<br/>TCP 8080"]
+    Area["훈련지역 서버<br/>FastAPI<br/>TCP 8090"]
+    DB[("areas.db<br/>SQLite")]
+    T3D[("Saved/Terrain/tiles<br/>3D Tiles")]
+  end
+  Client -- "복제, RPC" --> Game
+  Client -- "3D Tiles (HTTP)" --> Tiles
+  Client -- "REST JSON" --> Area
+  Client -- "file:// 타일" --> Imagery
+  Area --> DB
+  Tiles --> T3D
+  Browser["브라우저<br/>목록 페이지, Swagger"] -- "HTTP" --> Area
+</pre></div>
+<table>
+  <tr><th>무엇</th><th>하는 일</th><th>포트</th></tr>
+  <tr><td>게임 전용 서버</td><td>대기실, 세계 맵, 스폰, MGRS 계산. 지형은 타일 없이 충돌 랜드스케이프만 씁니다.</td><td>UDP 7777</td></tr>
+  <tr><td>클라이언트</td><td>대기실 화면, 필드, 훈련지역 편집 화면(지구본).</td><td></td></tr>
+  <tr><td>타일 서버</td><td>세계 맵의 지형 3D Tiles를 화면이 있는 클라이언트에 줍니다.</td><td>TCP 8080</td></tr>
+  <tr><td>훈련지역 서버</td><td>훈련지역 목록을 여러 PC가 함께 씁니다. <code>/</code>는 목록 페이지, <code>/docs</code>는 API 문서입니다.</td><td>TCP 8090</td></tr>
+</table>
+
+<h3 id="s-modules">1.2 모듈과 의존</h3>
+<p>C++ 모듈은 세 개입니다. 좌표 계산(<code>GeoMgrs</code>)은 게임과 떨어져 있어서 혼자 시험할 수 있고, 에디터 전용 코드(<code>GeosyncEditor</code>)는 게임에 들어가지 않습니다.</p>
+<div class="diagram"><pre class="mermaid">
+flowchart TB
+  subgraph PROJECT["Geosync.uproject"]
+    Geosync["Geosync<br/>게임 모듈 (Runtime)"]
+    GeoMgrs["GeoMgrs<br/>UTM, MGRS, 지역 좌표계 (Runtime)"]
+    Editor["GeosyncEditor<br/>높이맵 가져오기 (Editor)"]
+  end
+  GLib["GeographicLib<br/>(ThirdParty, 소스 포함)"]
+  Cesium["CesiumRuntime<br/>(플러그인)"]
+  Engine["Core, Engine, NetCore,<br/>DeveloperSettings"]
+  UI["Slate, UMG"]
+  Net["HTTP, Json"]
+  Land["Landscape, UnrealEd"]
+  Geosync --> GeoMgrs
+  Geosync --> Cesium
+  Geosync --> Engine
+  Geosync --> UI
+  Geosync --> Net
+  GeoMgrs --> GLib
+  GeoMgrs --> Engine
+  Editor --> Land
+  Editor --> Engine
+</pre></div>
+
+<h3 id="s-layers">1.3 게임 모듈의 층</h3>
+<p>게임 모듈 안은 아래로만 의존합니다. 값과 이름은 맨 아래 층 한곳에만 있고, 계산은 엔진 객체 없이 돌고, 화면은 로직을 인터페이스로만 압니다. 조각을 서로 연결하는 일은 조립 층(컨트롤러, 게임 모드)만 합니다.</p>
+<div class="diagram"><pre class="mermaid">
+flowchart TB
+  subgraph L5["조립 (프레임워크)"]
+    C1["AGeoAreaEditorController<br/>AGeoAreaEditorGameMode"]
+    C2["AGeoLobbyGameMode<br/>AGeoWorldGameMode<br/>AGeoPlayerController"]
+  end
+  subgraph L4["화면"]
+    V1["UGeoAreaEditorWidget<br/>UGeoAreaMarkerLayer<br/>FGeoGlobeOverlayPainter"]
+    V2["SGeoLobbyWidget<br/>FGeoLobbyScreen"]
+  end
+  subgraph L3["애플리케이션 로직"]
+    A1["UGeoAreaCatalog<br/>UGeoAreaEditorModel<br/>FGeoPointerTool 들"]
+    A2["FGeoLobbyHostRegistry<br/>IGeoLobbyStartRule 들<br/>FGeoMgrsFixUpdater<br/>UGeoTestBot"]
+  end
+  subgraph L2["도메인 (순수 계산과 자료)"]
+    D1["FGeoTrainingArea<br/>FGeoAreaRectangle<br/>FGeoGlobeCameraRig<br/>GeoEllipsoid"]
+    D2["FGeoSpawnGrid<br/>FGeoLobbyHeadcount<br/>GeoMgrs 모듈"]
+  end
+  subgraph L1["바깥과 닿는 곳 (인터페이스 뒤)"]
+    I1["IGeoAreaRepository<br/>UGeoAreaServerSubsystem (REST)"]
+    I2["UGeoGlobeImagery (Cesium)<br/>UGeoTerrainSubsystem (Cesium)<br/>FGeoGroundProbe (충돌)"]
+  end
+  subgraph L0["값과 이름"]
+    S1["UGeoSyncSettings<br/>UGeoPlaySettings<br/>UGeoAreaEditorSettings"]
+    S2["FGeoCommandLine<br/>GeoPlayOptions<br/>GeoAreaEditorOptions"]
+  end
+  L5 --> L4
+  L5 --> L3
+  L4 --> L3
+  L3 --> L2
+  L3 --> L1
+  L5 --> L1
+  L2 --> L0
+  L1 --> L0
+  L3 --> L0
+  L4 --> L0
+</pre></div>
+<table>
+  <tr><th>원칙</th><th>이 프로젝트에서</th></tr>
+  <tr><td>한 클래스는 한 가지 일</td><td>화면(<code>UGeoAreaEditorWidget</code>), 편집 로직(<code>UGeoAreaCatalog</code>), 서버 통신(<code>UGeoAreaServerSubsystem</code>), 사각형 규칙(<code>FGeoAreaRectangle</code>)이 각각 따로 있습니다.</td></tr>
+  <tr><td>고치지 않고 늘리기</td><td>마우스 동작은 <code>FGeoPointerTool</code>, 자동 시작 조건은 <code>IGeoLobbyStartRule</code>, 봇 행동은 <code>FGeoBotTask</code>, 사진 층은 설정 한 줄을 더해 늘립니다.</td></tr>
+  <tr><td>좁은 인터페이스</td><td>화면은 폰을 <code>IGeoGlobeCamera</code>와 <code>IGeoGlobeProjector</code>로, 컨트롤러를 <code>IGeoAreaEditorNavigator</code>로만 압니다.</td></tr>
+  <tr><td>구현이 아니라 약속에 의존</td><td>카탈로그는 <code>IGeoAreaRepository</code>만 압니다. REST 대신 다른 저장소로 바꿔도 카탈로그는 그대로입니다.</td></tr>
+  <tr><td>값은 한곳</td><td>수치·색·단축키는 설정 클래스에, 명령줄 옵션 이름은 기능별 네임스페이스에 있고 읽는 곳은 <code>FGeoCommandLine</code> 하나입니다.</td></tr>
+</table>
+
+<h3 id="s-maps">1.4 맵과 게임 모드</h3>
+<p>맵은 네 개이고 맵마다 게임 모드가 정해져 있습니다(<code>DefaultEngine.ini</code>). 대기실에서 필드로는 서버가 모두를 함께 옮기고(심리스 트래블), 훈련지역 편집은 클라이언트 혼자 서버를 나갔다가 돌아옵니다.</p>
+<div class="diagram"><pre class="mermaid">
+stateDiagram-v2
+  direction LR
+  [*] --> L_Lobby: 서버에 접속
+  L_Lobby --> L_Transition: 방장 시작 또는 자동 시작
+  L_Transition --> L_World: 심리스 트래블
+  L_Lobby --> L_AreaEditor: 훈련지역 편집 (서버에서 나감)
+  L_AreaEditor --> L_Lobby: 로비로 (같은 주소에 다시 접속)
+  L_Lobby: L_Lobby · AGeoLobbyGameMode
+  L_Transition: L_Transition · 이동 중 빈 맵
+  L_World: L_World · AGeoWorldGameMode
+  L_AreaEditor: L_AreaEditor · AGeoAreaEditorGameMode (혼자 쓰는 레벨)
+</pre></div>
+
+<h3 id="s-class-area">1.5 클래스: 훈련지역 편집</h3>
+<p>점선 화살표는 인터페이스 구현, 실선 화살표는 "쓴다"입니다. 컨트롤러가 조각을 만들어 <code>FGeoAreaEditorScreenParts</code>로 화면에 넘깁니다.</p>
+<div class="diagram"><pre class="mermaid">
+classDiagram
+  direction LR
+  class IGeoAreaRepository {
+    &lt;&lt;interface&gt;&gt;
+    FetchList(IfRev)
+    Create(Draft)
+    Rename(Id, Name, Rev)
+    Delete(Id, Rev)
+  }
+  class IGeoGlobeCamera {
+    &lt;&lt;interface&gt;&gt;
+    BeginGrab() DragGrab() EndGrab()
+    ZoomAt() TurnByPixels()
+    FlyTo() ResetNorth()
+    GetRangeM()
+  }
+  class IGeoGlobeProjector {
+    &lt;&lt;interface&gt;&gt;
+    PixelToGeo()
+    GeoToPixel()
+    GetViewportSizePx()
+  }
+  class IGeoAreaEditorNavigator {
+    &lt;&lt;interface&gt;&gt;
+    ReturnToLobby()
+    OpenTerrainEditor(AreaId)
+  }
+  class IGeoRectangleSink {
+    &lt;&lt;interface&gt;&gt;
+  }
+  class UGeoAreaServerSubsystem {
+    REST 클라이언트
+  }
+  class UGeoAreaCatalog {
+    Start() Poll() Reload()
+    GetActions()
+    AddDraft() Select()
+    PlaceSelectedDraft()
+    CreateSelected()
+    CommitName() DeleteSelected()
+    OnAreasChanged
+    OnStateChanged
+    OnNotice
+  }
+  class UGeoAreaEditorModel {
+    서버 항목 + 초안
+    선택, 입력 중인 이름
+  }
+  class FGeoTrainingArea {
+    Id Name Author Rev
+    Center() Bounds()
+  }
+  class UGeoAreaEditorWidget {
+    화면만 담당
+    Init(ScreenParts)
+  }
+  class UGeoAreaMarkerLayer
+  class FGeoGlobeOverlayPainter
+  class FGeoAreaRectangle {
+    Measure() Place()
+    Refusal() LiveLabel()
+  }
+  class FGeoPointerTool {
+    &lt;&lt;abstract&gt;&gt;
+    Press() Drag() Release() Cancel()
+  }
+  class FGeoGrabTool
+  class FGeoTurnTool
+  class FGeoRectangleTool
+  class AGeoAreaEditorPawn {
+    리그를 월드에 옮김
+  }
+  class FGeoGlobeCameraRig {
+    엔진 객체 없음
+    ECEF 계산
+  }
+  class AGeoAreaEditorController {
+    BuildScreen()
+  }
+  class AGeoAreaEditorGameMode {
+    BuildGlobe()
+  }
+  class UGeoGlobeImagery {
+    Build(Layers)
+    UpdateForCamera(Range)
+  }
+  class FGeoAreaEditorScript {
+    시험용 명령줄
+  }
+
+  UGeoAreaServerSubsystem ..|> IGeoAreaRepository
+  AGeoAreaEditorPawn ..|> IGeoGlobeCamera
+  AGeoAreaEditorPawn ..|> IGeoGlobeProjector
+  AGeoAreaEditorController ..|> IGeoAreaEditorNavigator
+  UGeoAreaEditorWidget ..|> IGeoRectangleSink
+  FGeoGrabTool --|> FGeoPointerTool
+  FGeoTurnTool --|> FGeoPointerTool
+  FGeoRectangleTool --|> FGeoPointerTool
+
+  UGeoAreaCatalog --> IGeoAreaRepository
+  UGeoAreaCatalog *-- UGeoAreaEditorModel
+  UGeoAreaEditorModel o-- FGeoTrainingArea
+  UGeoAreaEditorWidget --> UGeoAreaCatalog
+  UGeoAreaEditorWidget --> IGeoGlobeCamera
+  UGeoAreaEditorWidget --> IGeoGlobeProjector
+  UGeoAreaEditorWidget --> IGeoAreaEditorNavigator
+  UGeoAreaEditorWidget *-- UGeoAreaMarkerLayer
+  UGeoAreaEditorWidget *-- FGeoGlobeOverlayPainter
+  UGeoAreaEditorWidget *-- FGeoAreaRectangle
+  UGeoAreaEditorWidget o-- FGeoPointerTool
+  FGeoRectangleTool --> IGeoRectangleSink
+  FGeoGrabTool --> IGeoGlobeCamera
+  FGeoTurnTool --> IGeoGlobeCamera
+  FGeoAreaRectangle --> IGeoGlobeProjector
+  AGeoAreaEditorPawn *-- FGeoGlobeCameraRig
+  AGeoAreaEditorController --> UGeoAreaEditorWidget : 만들고 조립
+  AGeoAreaEditorController --> UGeoAreaCatalog : 만든다
+  AGeoAreaEditorController *-- FGeoAreaEditorScript
+  AGeoAreaEditorGameMode *-- UGeoGlobeImagery
+</pre></div>
+
+<h3 id="s-class-play">1.6 클래스: 로비와 세계</h3>
+<div class="diagram"><pre class="mermaid">
+classDiagram
+  direction LR
+  class AGeoLobbyGameMode {
+    PostLogin() Logout()
+    RequestStart(Requester)
+    CheckStart() StartTravel()
+  }
+  class AGeoLobbyGameState {
+    MaxPlayers
+    PlayersToStart
+    bStarting
+  }
+  class FGeoLobbyHostRegistry {
+    OnJoined() OnLeaving()
+    FindHost()
+  }
+  class IGeoLobbyStartRule {
+    &lt;&lt;interface&gt;&gt;
+    ShouldStart(Headcount)
+  }
+  class FGeoAllReadyStartRule
+  class FGeoTimeoutStartRule
+  class FGeoLobbyHeadcount {
+    Players Ready
+    SecondsSinceFirstLogin
+  }
+  class AGeoPlayerState {
+    bReady bHost JoinOrder
+    Mgrs : FGeoMgrsFix
+  }
+  class AGeoPlayerController {
+    GeoReady GeoStart GeoGo GeoWhere
+    ServerSetReady()
+    ServerRequestStart()
+    ServerMoveToMgrs()
+    ClientStartRefused()
+  }
+  class FGeoLobbyScreen
+  class SGeoLobbyWidget
+  class FGeoLobbySnapshot
+  class UGeoTestBot
+  class FGeoBotTask {
+    &lt;&lt;abstract&gt;&gt;
+  }
+  class AGeoWorldGameMode {
+    SpawnDefaultPawnFor()
+    UpdateFixes() AppendLog()
+    MgrsToGround()
+  }
+  class FGeoSpawnGrid
+  class FGeoGroundProbe
+  class FGeoMgrsGroundLocator
+  class FGeoMgrsFixUpdater
+  class FGeoMgrsServerLog
+  class FGeoMgrsClientLog
+  class FGeoFrame {
+    GeoMgrs 모듈
+    지역 좌표 - 경위도
+  }
+  class AGeoCharacter
+  class UGeoTerrainSubsystem
+  class UGeoLobbyLinkSubsystem {
+    돌아올 로비 주소
+  }
+
+  FGeoAllReadyStartRule ..|> IGeoLobbyStartRule
+  FGeoTimeoutStartRule ..|> IGeoLobbyStartRule
+  AGeoLobbyGameMode *-- FGeoLobbyHostRegistry
+  AGeoLobbyGameMode o-- IGeoLobbyStartRule
+  AGeoLobbyGameMode --> AGeoLobbyGameState
+  IGeoLobbyStartRule --> FGeoLobbyHeadcount
+  FGeoLobbyHostRegistry --> AGeoPlayerState
+  AGeoPlayerController --> AGeoLobbyGameMode : RPC
+  AGeoPlayerController *-- FGeoLobbyScreen
+  AGeoPlayerController o-- UGeoTestBot
+  AGeoPlayerController --> UGeoLobbyLinkSubsystem
+  FGeoLobbyScreen --> SGeoLobbyWidget
+  SGeoLobbyWidget --> FGeoLobbySnapshot
+  FGeoLobbySnapshot --> AGeoLobbyGameState
+  FGeoLobbySnapshot --> AGeoPlayerState
+  UGeoTestBot o-- FGeoBotTask
+  AGeoWorldGameMode *-- FGeoFrame
+  AGeoWorldGameMode --> FGeoSpawnGrid
+  AGeoWorldGameMode --> FGeoGroundProbe
+  AGeoWorldGameMode --> FGeoMgrsFixUpdater
+  AGeoWorldGameMode *-- FGeoMgrsServerLog
+  AGeoWorldGameMode --> FGeoMgrsGroundLocator
+  FGeoMgrsGroundLocator --> FGeoGroundProbe
+  FGeoMgrsFixUpdater --> AGeoPlayerState
+  AGeoPlayerState --> FGeoMgrsClientLog
+  AGeoWorldGameMode --> AGeoCharacter : 스폰
+</pre></div>
+
+<h3 id="s-config">1.7 값이 있는 곳</h3>
+<p>코드에 숫자나 이름을 직접 적지 않고 아래 한곳에서만 읽습니다. 기본값은 코드에 있으므로 <code>DefaultGame.ini</code>에 적지 않아도 동작하고, 바꿀 때만 프로젝트 설정이나 ini에 적습니다.</p>
+<div class="diagram"><pre class="mermaid">
+flowchart LR
+  INI["Config/DefaultGame.ini<br/>프로젝트 설정"]
+  CMD["명령줄 옵션<br/>-geo..."]
+  URL["접속 URL 옵션<br/>?StartPlayers= ?MaxPlayers= ?LobbyTimeout="]
+  S1["UGeoSyncSettings<br/>주소, 맵, 위젯 클래스, 원점, 시작 인원"]
+  S2["UGeoPlaySettings<br/>로비, 스폰, 캐릭터, 봇, 대기실 화면"]
+  S3["UGeoAreaEditorSettings<br/>카메라, 사각형, 이름, 색, 단축키, 사진 층"]
+  CL["FGeoCommandLine<br/>(읽는 곳 하나)"]
+  N["옵션 이름<br/>GeoPlayOptions<br/>GeoAreaEditorOptions<br/>GeoAreaScriptOptions<br/>GeoUrlOptions"]
+  PY["Python 쪽<br/>geosync_paths.py<br/>terrain_common.py<br/>area_settings.py<br/>imagery_tiles.py"]
+  INI --> S1
+  INI --> S2
+  INI --> S3
+  CMD --> CL
+  N --> CL
+  URL --> N
+  CL --> S1
+  S1 --> CODE["게임 코드"]
+  S2 --> CODE
+  S3 --> CODE
+  CL --> CODE
+  PY --> TOOLS["Tools 스크립트"]
+</pre></div>
+
+<h3 id="s-tools">1.8 Tools 구조</h3>
+<p>스크립트는 공용 모듈에서 경로·포트·파일 이름을 읽습니다(화살표는 import). 훈련지역 서버는 설정, 규칙, 저장소, 스키마, 라우트로 나뉩니다. <code>georef_ngii_sheets.py</code>와 <code>mgrs_reference.py</code>는 다른 모듈 없이 혼자 돕니다.</p>
+<div class="diagram"><pre class="mermaid">
+flowchart TB
+  subgraph SHARED["공용 모듈"]
+    P["geosync_paths.py<br/>폴더, 포트, 파일 이름"]
+    IT["imagery_tiles.py<br/>타일 자르기, imagery.json"]
+    GE["geosync_editor.py<br/>언리얼 에디터 Python 공용"]
+    TC["terrain/terrain_common.py<br/>지형 격자, 좌표 변환"]
+  end
+  subgraph IMG["사진"]
+    ME["make_earth_imagery.py"]
+    MD["make_detail_imagery.py"]
+    GN["georef_ngii_sheets.py"]
+  end
+  subgraph TER["지형 (terrain/)"]
+    FP["fetch_public.py"]
+    PN["prepare_ngii.py"]
+    BT["bake_terrain.py"]
+    MT["make_tiles.py"]
+    VT["verify_tiles.py"]
+    ST["serve_tiles.py"]
+    CG["check_session_ground.py"]
+  end
+  subgraph EDIT["언리얼 에디터 안에서 실행"]
+    CM["create_maps.py"]
+    CA["create_area_editor_map.py"]
+    IM["import_terrain.py"]
+    VC["verify_cesium_frame.py"]
+  end
+  subgraph CHECK["검증과 설계 자료"]
+    RS["run_session.ps1"]
+    CL["compare_mgrs_logs.py"]
+    MR["mgrs_reference.py"]
+    UD["ui/make_area_editor_design.py"]
+  end
+  ME --> IT
+  MD --> IT
+  MD --> PN
+  MD --> TC
+  FP --> TC
+  PN --> TC
+  BT --> TC
+  MT --> TC
+  VT --> TC
+  CG --> TC
+  TC --> P
+  GE --> P
+  ST --> P
+  CM --> GE
+  CA --> GE
+  IM --> GE
+  VC --> GE
+  CL --> P
+  UD --> P
+  RS -. 실행 .-> ST
+  RS -. 실행 .-> CL
+  RS -. 실행 .-> CG
+</pre></div>
+<div class="diagram"><pre class="mermaid">
+flowchart LR
+  subgraph AS["Tools/AreaServer"]
+    M["main.py<br/>라우트"]
+    R["area_rules.py<br/>이름, 범위, MGRS 규칙과 오류 코드"]
+    RP["area_repository.py<br/>SQLite 저장"]
+    SC["area_schemas.py<br/>요청 본문, 응답 JSON"]
+    SE["area_settings.py<br/>경로, 한계값, DB 위치"]
+    PG["static/index.html<br/>목록 페이지"]
+  end
+  M --> R
+  M --> RP
+  M --> SC
+  M --> SE
+  RP --> R
+  SC --> SE
+  M --> PG
+  TEST["test_area_server.py"] -. "실제 서버 프로세스로 검사" .-> M
+</pre></div>
+
+<!-- ===================================================================== -->
+<h2 id="f-design">2. 기능 단위 설계</h2>
+
+<h3 id="f-lobby">2.1 대기실: 입장·준비·시작</h3>
+<p>서버가 입장 순서와 방장을 정하고 <code>AGeoPlayerState</code>로 복제합니다. 시작은 방장만 할 수 있고, 다른 사람의 요청은 서버가 거절하면서 사유 값(<code>EGeoLobbyRefusal</code>)만 보냅니다. 문장은 클라이언트가 만듭니다.</p>
+<div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant C as 클라이언트<br/>AGeoPlayerController
+  participant W as 대기실 화면<br/>SGeoLobbyWidget
+  participant GM as 서버<br/>AGeoLobbyGameMode
+  participant H as FGeoLobbyHostRegistry
+  participant PS as AGeoPlayerState<br/>(복제)
+  C->>GM: 접속 (PostLogin)
+  GM->>H: OnJoined(Player)
+  H->>PS: JoinOrder, 첫 사람이면 bHost
+  PS-->>W: 복제된 목록으로 다시 그림
+  W->>C: 준비 버튼
+  C->>GM: ServerSetReady(true)
+  GM->>PS: SetReady(true)
+  PS-->>W: 준비 표시
+  alt 방장이 시작을 누름
+    W->>C: 시작 버튼
+    C->>GM: ServerRequestStart()
+    GM->>GM: RequestStart: 방장인지 확인
+    GM->>GM: StartTravel("started by host")
+    GM-->>C: 심리스 트래블 (L_Transition, L_World)
+  else 방장이 아닌 사람이 요청
+    C->>GM: ServerRequestStart()
+    GM-->>C: ClientStartRefused(NotHost)
+    C->>W: "방장만 시작할 수 있습니다."
+  end
+</pre></div>
+
+<h3 id="f-host">2.2 방장과 자동 시작</h3>
+<p>방장은 "아직 접속해 있는 사람 중 가장 먼저 들어온 사람"입니다. 방장이 나가면 입장 순서가 다음인 사람이 이어받습니다. 서버는 1초마다(<code>StartCheckSeconds</code>) 자동 시작 규칙을 차례로 물어봅니다. 규칙을 더하려면 <code>IGeoLobbyStartRule</code>을 구현한 클래스를 목록에 넣습니다.</p>
+<div class="diagram"><pre class="mermaid">
+flowchart TB
+  T["CheckStart (타이머)"] --> HC["FGeoLobbyHeadcount.Count<br/>인원, 준비 인원, 첫 접속 후 시간"]
+  HC --> R1{"FGeoAllReadyStartRule<br/>StartPlayers명 이상이고 모두 준비?"}
+  R1 -- 예 --> GO["StartTravel(사유)"]
+  R1 -- 아니오 --> R2{"FGeoTimeoutStartRule<br/>LobbyTimeout초 지남? (0이면 안 씀)"}
+  R2 -- 예 --> GO
+  R2 -- 아니오 --> WAIT["기다림"]
+  GO --> ST["GameState.SetStarting<br/>ServerTravel(L_World)"]
+  LOGOUT["Logout(나가는 사람)"] --> ISHOST{"방장인가?"}
+  ISHOST -- 예 --> NEXT["FGeoLobbyHostRegistry.OnLeaving<br/>입장 순서가 다음인 사람이 방장"]
+  ISHOST -- 아니오 --> KEEP["방장 그대로"]
+</pre></div>
+
+<h3 id="f-spawn">2.3 세계 맵 스폰</h3>
+<p>모두 같은 PlayerStart를 쓰므로 서버가 격자 자리를 나눠 주고, 그 자리의 지면을 충돌로 찾아 캐릭터를 세웁니다.</p>
+<div class="diagram"><pre class="mermaid">
+flowchart LR
+  A["SpawnDefaultPawnFor(플레이어)"] --> B["FGeoSpawnGrid.OffsetFor(순번)<br/>PlayerStart 둘레의 격자 자리"]
+  B --> C["FGeoGroundProbe.Find<br/>그 자리의 수직선에서 지면 찾기"]
+  C --> D{"지면을 찾았나"}
+  D -- 예 --> E["지면 위 (캡슐 반높이 + 여유)에 AGeoCharacter 스폰"]
+  D -- 아니오 --> F["격자 자리에 PlayerStart 높이 그대로 스폰"]
+</pre></div>
+
+<h3 id="f-mgrs">2.4 MGRS 동기화</h3>
+<p>MGRS는 서버 한곳에서만 계산합니다. 클라이언트는 받은 값을 보여 주기만 하므로 50명 모두가 같은 값을 봅니다. 값은 캐릭터가 아니라 <code>AGeoPlayerState</code>에 있어서, 멀리 있어 캐릭터가 복제되지 않는 사람의 위치도 보입니다.</p>
+<div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant GM as 서버<br/>AGeoWorldGameMode
+  participant U as FGeoMgrsFixUpdater
+  participant F as FGeoFrame<br/>(GeoMgrs 모듈)
+  participant PS as AGeoPlayerState
+  participant SL as FGeoMgrsServerLog
+  participant C as 모든 클라이언트
+  participant CL as FGeoMgrsClientLog
+  loop 초당 5회 (MgrsUpdateHz)
+    GM->>U: Update(GameState, 지금 시각)
+    U->>F: 발 위치(cm)를 경위도, UTM, MGRS(1 m)로
+    U->>PS: SetMgrs(Fix) (1 m 칸이나 높이가 바뀔 때만)
+    PS-->>C: 복제 (FGeoMgrsFix, 비트 단위 직렬화)
+    C->>CL: OnRep_Mgrs, -geomgrslog면 한 줄 기록
+  end
+  loop 1초마다 (MgrsLogIntervalSeconds)
+    GM->>SL: Append: 플레이어마다 JSON 한 줄
+  end
+  Note over SL,CL: 세션이 끝나면 compare_mgrs_logs.py가 서버 기록과 클라이언트 기록을 맞춰 봅니다
+</pre></div>
+
+<h3 id="f-geogo">2.5 MGRS 지점으로 이동 (GeoGo)</h3>
+<p>클라이언트는 MGRS 문자열만 보내고, 지면 찾기와 이동은 서버가 합니다. 지역 밖이거나 지면이 없으면 사유를 돌려줍니다.</p>
+<div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant P as 플레이어 콘솔
+  participant C as 클라이언트<br/>AGeoPlayerController
+  participant SC as 서버 쪽<br/>AGeoPlayerController
+  participant GM as AGeoWorldGameMode
+  participant L as FGeoMgrsGroundLocator
+  participant G as FGeoGroundProbe
+  P->>C: GeoGo 52SCG2142459640
+  C->>SC: ServerMoveToMgrs(Mgrs)
+  SC->>GM: MgrsToGround(Mgrs)
+  GM->>L: Locate(Mgrs, Probe)
+  L->>L: MGRS를 UTM, 경위도, 지역 좌표로 (지역 밖이면 거절)
+  L->>G: Find(그 자리의 수직선)
+  G-->>L: 지면 위치
+  L-->>SC: 지면 위치 또는 사유
+  alt 찾음
+    SC->>SC: 캐릭터를 지면 위로 TeleportTo (캡슐 반높이 + 여유)
+    SC-->>C: ClientReport("GeoGo ... -> (x, y, z)")
+  else 못 찾음
+    SC-->>C: ClientReport("GeoGo ... refused: 사유")
+  end
+</pre></div>
+
+<h3 id="f-terrain">2.6 지형 표시</h3>
+<p>지면은 하나(구운 랜드스케이프 충돌)이고, 화면이 있는 클라이언트만 같은 정점으로 만든 3D Tiles를 그 위에 그립니다. 서버와 화면 없는 봇은 타일을 받지 않습니다.</p>
+<div class="diagram"><pre class="mermaid">
+flowchart TB
+  S["UGeoTerrainSubsystem.OnWorldBeginPlay"] --> Q1{"맵에 CesiumGeoreference가 있나"}
+  Q1 -- "아니오 (로비, 이동 맵)" --> N0["아무것도 하지 않음"]
+  Q1 -- 예 --> Q0{"게임 모드가 IGeoGlobeOwner인가<br/>(훈련지역 편집: 지구를 직접 그림)"}
+  Q0 -- 예 --> N0
+  Q0 -- 아니오 --> Q2{"전용 서버이거나 화면 없음(-nullrhi)인가"}
+  Q2 -- 예 --> N1["타일셋 없음 (맵에 놓인 것이 있으면 제거)<br/>랜드스케이프 충돌만 사용"]
+  Q2 -- 아니오 --> T["Cesium3DTileset 하나 스폰<br/>주소: TerrainTilesetUrl 또는 -geotiles=<br/>물리 메시 없음"]
+</pre></div>
+
+<h3 id="f-compose">2.7 훈련지역 편집 화면 조립</h3>
+<p>조각을 만들고 서로 이어 주는 곳은 컨트롤러 하나입니다. 화면은 넘겨받은 인터페이스만 씁니다.</p>
+<div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant GM as AGeoAreaEditorGameMode
+  participant IMG as UGeoGlobeImagery
+  participant PC as AGeoAreaEditorController
+  participant REPO as UGeoAreaServerSubsystem<br/>(IGeoAreaRepository)
+  participant CAT as UGeoAreaCatalog
+  participant PAWN as AGeoAreaEditorPawn<br/>(카메라, 투영)
+  participant W as UGeoAreaEditorWidget
+  GM->>GM: BuildGlobe: WGS84 타원체 타일셋 스폰
+  GM->>IMG: Build(Globe, ImageryLayers 설정)
+  PC->>PC: BuildScreen (폰과 뷰포트가 준비되면)
+  PC->>CAT: Init(Repository, 작성자)
+  PC->>W: 위젯 생성 (설정의 위젯 클래스)
+  PC->>W: Init(ScreenParts: Catalog, Camera, Projector, Navigator, 항목·마커 클래스)
+  PC->>CAT: Start() (첫 목록 요청, 5초마다 Poll)
+  PC->>PC: 명령줄에 시험 옵션이 있으면 FGeoAreaEditorScript 생성
+  loop 매 프레임
+    GM->>IMG: UpdateForCamera(Pawn의 거리)
+  end
+</pre></div>
+
+<h3 id="f-sync">2.8 훈련지역 목록 동기화</h3>
+<p>카탈로그는 5초마다 "내가 가진 목록 번호(<code>list_rev</code>)에서 바뀐 것이 있나"만 묻습니다. 바뀐 것이 없으면 서버는 본문 없는 304로 답합니다. 서버가 꺼져 있으면 화면에 알리고 같은 간격으로 다시 연결합니다.</p>
+<div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant W as UGeoAreaEditorWidget
+  participant CAT as UGeoAreaCatalog
+  participant M as UGeoAreaEditorModel
+  participant R as IGeoAreaRepository
+  participant S as 훈련지역 서버
+  loop 5초마다
+    CAT->>R: FetchList(IfRev = 가진 번호)
+    R->>S: GET /areas?if_rev=N
+    alt 바뀐 것 없음
+      S-->>R: 304 (본문 없음)
+      R-->>CAT: NotModified
+    else 바뀜
+      S-->>R: 200 {list_rev, items}
+      R-->>CAT: 목록
+      CAT->>M: 서버 항목 교체 (초안과 선택은 유지)
+      CAT-->>W: OnAreasChanged
+      W->>W: 목록, 마커, 상세 패널 다시 그림
+    else 연결 안 됨
+      R-->>CAT: NoConnection
+      CAT-->>W: OnStateChanged: "서버에 연결할 수 없습니다", 생성 버튼 비활성
+    end
+  end
+</pre></div>
+
+<h3 id="f-create">2.9 훈련지역 생성</h3>
+<p>초안은 클라이언트에만 있다가 "생성하기"를 눌러야 서버에 올라갑니다. 사각형은 한 변 0.5~20 km만 받고, 중심은 MGRS 1 m 칸에 맞춥니다. 같은 이름은 서버의 UNIQUE 색인이 막으므로 두 PC가 동시에 만들어도 하나만 성공합니다.</p>
+<div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor U as 사용자
+  participant W as UGeoAreaEditorWidget
+  participant T as FGeoRectangleTool
+  participant RC as FGeoAreaRectangle
+  participant CAT as UGeoAreaCatalog
+  participant M as UGeoAreaEditorModel
+  participant R as IGeoAreaRepository
+  participant S as 훈련지역 서버
+  U->>W: + 훈련지역 생성
+  W->>CAT: AddDraft()
+  CAT->>M: 초안 추가 ("새 훈련지역 N"), 선택
+  U->>W: 지구 위에서 드래그
+  W->>T: Press, Drag, Release
+  T->>W: 사각형 (IGeoRectangleSink)
+  W->>RC: Measure(화면 사각형)
+  RC-->>W: 크기와 판정 (너무 작음, 너무 큼, 지구 밖, 가능)
+  W->>RC: Place: 중심을 MGRS 1 m 칸으로
+  W->>CAT: PlaceSelectedDraft(Placement)
+  U->>W: 이름 입력
+  W->>CAT: TypeName(이름) (길이·중복 검사)
+  U->>W: 생성하기
+  W->>CAT: CreateSelected()
+  CAT->>R: Create(Draft)
+  R->>S: POST /areas
+  alt 성공
+    S-->>R: 201 항목 (id, rev)
+    CAT->>M: 초안을 서버 항목으로 교체
+    CAT-->>W: 버튼이 "편집하기"로, 마커 활성
+  else 같은 이름이 있음
+    S-->>R: 409 name_taken
+    CAT-->>W: OnNotice(NameError): 이름을 고치면 생성할 수 있습니다
+  end
+</pre></div>
+
+<h3 id="f-rename">2.10 이름 변경과 삭제</h3>
+<p>항목마다 <code>rev</code>가 있고, 고치거나 지울 때 "내가 본 rev"를 함께 보냅니다. 그 사이 다른 PC가 먼저 바꿨다면 서버가 409 <code>stale</code>로 거절하므로 남의 변경을 모르고 덮어쓰지 않습니다.</p>
+<div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant W as UGeoAreaEditorWidget
+  participant CAT as UGeoAreaCatalog
+  participant R as IGeoAreaRepository
+  participant S as 훈련지역 서버
+  W->>CAT: CommitName(새 이름) 또는 DeleteSelected()
+  Note over W,CAT: 삭제는 확인 창을 거칩니다 (DeleteNeedsConfirm)
+  CAT->>R: Rename(Id, 이름, Rev) 또는 Delete(Id, Rev)
+  R->>S: PATCH /areas/{id} 또는 DELETE /areas/{id}?rev=N
+  alt rev가 같음
+    S-->>R: 200 (rev + 1, list_rev + 1)
+    CAT-->>W: 목록 갱신
+  else 다른 PC가 먼저 바꿈
+    S-->>R: 409 stale
+    CAT-->>W: OnNotice(Toast): 다른 사용자가 먼저 고쳤습니다
+    CAT->>R: 목록을 바로 다시 요청
+  else 이미 지워짐
+    S-->>R: 404
+    CAT-->>W: 목록에서 빼고 알림
+    CAT->>R: 목록을 바로 다시 요청
+  end
+</pre></div>
+
+<h3 id="f-camera">2.11 지구 카메라 조작</h3>
+<p>마우스를 누를 때 도구 하나를 고르고, 뗄 때까지 그 도구가 입력을 받습니다. 카메라 계산(<code>FGeoGlobeCameraRig</code>)은 엔진 객체 없이 지구 중심 좌표(ECEF)로 하고, 폰은 그 결과를 월드에 옮기기만 합니다.</p>
+<div class="diagram"><pre class="mermaid">
+flowchart TB
+  IN["마우스 누름 (지구 위)"] --> PICK["GeoPointerTools.ForPress"]
+  PICK --> Q1{"돌리기 제스처인가<br/>(오른쪽·가운데 버튼, Ctrl + 왼쪽)"}
+  Q1 -- 예 --> TURN["FGeoTurnTool<br/>방향, 기울기"]
+  Q1 -- 아니오 --> Q2{"사각 드래그가 켜져 있나"}
+  Q2 -- 예 --> RECT["FGeoRectangleTool<br/>훈련지역 사각형"]
+  Q2 -- 아니오 --> GRAB["FGeoGrabTool<br/>잡은 지점이 커서를 따라옴"]
+  WHEEL["휠"] --> ZOOM["IGeoGlobeCamera.ZoomAt<br/>커서 아래 지점을 기준으로"]
+  KEY["단축키 (설정의 CameraKeys)"] --> CMD["GeoGlobeCommands.Run<br/>북쪽 위로, 전체 보기, 확대, 축소"]
+  TURN --> CAM["IGeoGlobeCamera"]
+  GRAB --> CAM
+  ZOOM --> CAM
+  CMD --> CAM
+  RECT --> SINK["IGeoRectangleSink (화면)"]
+  CAM --> RIG["FGeoGlobeCameraRig<br/>Tick: 관성 회전, 확대 감쇠, 비행"]
+  RIG --> PAWN["AGeoAreaEditorPawn<br/>CesiumGeoreference로 월드 위치와 회전 적용"]
+</pre></div>
+
+<h3 id="f-imagery">2.12 사진 층</h3>
+<p>지구에 입히는 사진은 설정(<code>ImageryLayers</code>)의 목록입니다. 층마다 폴더, 겹치는 순서, 폴더를 바꾸는 명령줄 옵션, 켜고 끄는 거리가 있습니다. 일부만 덮는 층(한반도 상세 사진)은 카메라가 가까울 때만 켭니다.</p>
+<div class="diagram"><pre class="mermaid">
+flowchart TB
+  CFG["UGeoAreaEditorSettings.ImageryLayers<br/>Earth (Overlay0), Detail (Overlay1)"] --> B["UGeoGlobeImagery.Build"]
+  B --> F{"폴더에 imagery.json이 있나"}
+  F -- 아니오 --> SKIP["그 층은 건너뜀 (로그)"]
+  F -- 예 --> O["UCesiumUrlTemplateRasterOverlay<br/>file:// 폴더 / z / x / y<br/>범위와 단계는 imagery.json에서"]
+  O --> RNG{"일부만 덮는 층인가<br/>(ShowWithinSizes 가 0보다 큼)"}
+  RNG -- 아니오 --> ON["항상 켬"]
+  RNG -- 예 --> U["UpdateForCamera(거리)"]
+  U --> NEAR{"거리가 긴 변 x ShowWithinSizes 보다 가까운가"}
+  NEAR -- 예 --> SHOW["층 켬"]
+  NEAR -- "HideBeyondSizes 보다 멀어짐" --> HIDE["층 끔"]
+</pre></div>
+
+<h3 id="f-server">2.13 훈련지역 서버</h3>
+<p>요청은 라우트, 규칙, 저장소를 차례로 지납니다. 이름은 앞뒤 공백을 지우고 NFC로 맞춘 뒤 대소문자를 무시한 키(<code>name_key</code>)로 중복을 막습니다.</p>
+<div class="diagram"><pre class="mermaid">
+flowchart LR
+  REQ["HTTP 요청"] --> MAIN["main.py<br/>라우트"]
+  MAIN --> SCH["area_schemas.py<br/>본문 형식 검사 (pydantic)"]
+  MAIN --> RULE["area_rules.py<br/>이름 1~40자, 위도 -80~84,<br/>범위가 중심 포함, MGRS 형식"]
+  RULE -- "어김" --> E422["422 code + 한국어 문구"]
+  MAIN --> REPO["area_repository.py<br/>트랜잭션"]
+  REPO --> DB[("areas.db<br/>areas: name_key UNIQUE, rev<br/>meta: list_rev")]
+  REPO -- "이름 겹침" --> E409a["409 name_taken"]
+  REPO -- "rev 다름" --> E409b["409 stale"]
+  REPO -- "없음" --> E404["404"]
+  REPO --> OK["200 / 201<br/>바뀔 때마다 list_rev + 1"]
+  MAIN --> PAGE["GET / 목록 페이지<br/>GET /info DB 경로<br/>GET /docs Swagger"]
+</pre></div>
+<table>
+  <tr><th>메서드</th><th>경로</th><th>답</th></tr>
+  <tr><td>GET</td><td><code>/areas?if_rev=N</code></td><td>목록. 번호가 같으면 304</td></tr>
+  <tr><td>POST</td><td><code>/areas</code></td><td>201 항목, 같은 이름이면 409 <code>name_taken</code></td></tr>
+  <tr><td>PATCH</td><td><code>/areas/{id}</code></td><td>이름 변경, rev가 다르면 409 <code>stale</code></td></tr>
+  <tr><td>DELETE</td><td><code>/areas/{id}?rev=N</code></td><td>삭제, rev가 다르면 409 <code>stale</code></td></tr>
+</table>
+
+<h3 id="f-terrain-pipe">2.14 지형 파이프라인</h3>
+<p>서버의 충돌 지면과 클라이언트가 보는 지형은 같은 격자에서 나옵니다. 지금 자료는 공개 자료(Copernicus GLO-30, EGM2008)이고, 국토지리정보원 자료로 바꾸는 길(<code>prepare_ngii.py</code>)이 준비되어 있습니다.</p>
+<div class="diagram"><pre class="mermaid">
+flowchart LR
+  PUB["fetch_public.py<br/>Copernicus GLO-30, EGM2008"] --> SRC[("DEM + 지오이드")]
+  NGII["prepare_ngii.py<br/>국토지리정보원 도엽 합치기"] --> SRC
+  SRC --> BAKE["bake_terrain.py<br/>언리얼 좌표 격자 (지구 곡률 포함)<br/>원점 높이를 DefaultGame.ini에 기록"]
+  BAKE --> IMP["import_terrain.py (에디터)<br/>UGeoTerrainEditorLibrary.ImportHeightfield"]
+  IMP --> LAND["L_World 충돌 랜드스케이프 (숨김)"]
+  BAKE --> TILES["make_tiles.py<br/>3D Tiles"]
+  TILES --> VER["verify_tiles.py<br/>T-1~T-4"]
+  TILES --> SERVE["serve_tiles.py<br/>TCP 8080"]
+  SERVE --> CL["화면이 있는 클라이언트 (Cesium)"]
+  LAND --> SV["서버, 화면 없는 봇, 모든 클라이언트의 충돌"]
+</pre></div>
+
+<h3 id="f-imagery-pipe">2.15 사진 타일 파이프라인</h3>
+<p>지구 전체 사진은 저장소에 들어 있고, 국토지리정보원 정사영상으로 만든 타일은 이 PC에만 둡니다(<code>.gitignore</code>).</p>
+<div class="diagram"><pre class="mermaid">
+flowchart LR
+  BM["NASA Blue Marble<br/>(퍼블릭 도메인)"] --> MEI["make_earth_imagery.py"]
+  MEI --> EARTH[("Content/Imagery/Earth<br/>0~4단계 JPEG + imagery.json")]
+  SHEET["국토지리정보원 정사영상 도엽<br/>.tif + .xml (좌표 없음)"] --> GEO["georef_ngii_sheets.py<br/>도엽 번호로 위치 계산, .tfw 작성<br/>픽셀 크기가 규칙과 다르면 거절"]
+  GEO --> MDI["make_detail_imagery.py<br/>EPSG:5186, 0.25 m/px"]
+  MDI --> KOREA[("Content/Imagery/Korea<br/>WebP 타일 + imagery.json<br/>git 제외, 이 PC에만")]
+  EARTH --> LIB["imagery_tiles.py<br/>(두 스크립트의 공용 부분)"]
+  KOREA --> LIB
+  EARTH --> GAME["UGeoGlobeImagery"]
+  KOREA --> GAME
+</pre></div>
+
+<h3 id="f-session">2.16 세션 검증</h3>
+<p><code>run_session.ps1</code>은 서버와 봇 클라이언트를 띄워 한 판을 돌리고, 남은 기록으로 판정합니다. 봇의 행동은 명령줄 옵션 하나가 <code>FGeoBotTask</code> 하나입니다.</p>
+<div class="diagram"><pre class="mermaid">
+flowchart TB
+  RS["run_session.ps1<br/>-Bots N -MaxPlayers M -Seconds S"] --> SV["전용 서버 (L_Lobby)"]
+  RS --> BOTS["봇 클라이언트 N개<br/>-geobot -geomgrslog (-nullrhi)"]
+  RS --> TS["타일 서버 (화면 있는 봇이 있을 때)"]
+  BOTS --> TASKS["UGeoTestBot<br/>Lobby: 준비, 방장 시작, 방장 나가기, 대기실 스크린샷<br/>Field: 돌아다니기, GeoGo, 스크린샷"]
+  SV --> SLOG[("mgrs-server-*.jsonl<br/>server.log")]
+  BOTS --> CLOG[("mgrs-client-*.jsonl<br/>client*.log")]
+  SLOG --> CMP["compare_mgrs_logs.py<br/>입장, 거절, 이동, 방장, 클라이언트끼리와 서버 기록의 MGRS 일치"]
+  CLOG --> CMP
+  SLOG --> GND["check_session_ground.py<br/>G1 지면 위에 서 있나, G2 높이, G3 MGRS 재계산"]
+  CMP --> SUM["summary.json (v05_pass)"]
+  GND --> GJ["ground.json (pass)"]
+</pre></div>
+<table>
+  <tr><th>검사</th><th>무엇을 보나</th></tr>
+  <tr><td><code>GeoMgrs</code> 자동화 테스트</td><td>UTM·MGRS 변환이 기준 벡터(<code>mgrs_reference.py</code>가 만든 값)와 같은지</td></tr>
+  <tr><td><code>test_area_server.py</code></td><td>E-1~E-4(상태 코드, 동시 생성 20건 중 1건만 성공, 낡은 rev 거절, 304), P-1(목록 페이지)</td></tr>
+  <tr><td><code>test_prepare_ngii.py</code>, <code>verify_tiles.py</code></td><td>도엽 합치기 결과와 타일 정점이 원래 격자와 같은지</td></tr>
+  <tr><td>훈련지역 편집 스크립트(<code>-geoarea...</code>)</td><td>생성, 이름 변경, 삭제, 잡아끌기, 크기 제한, 서버 꺼짐과 다시 연결</td></tr>
+</table>
+
+<p class="note">이 문서의 그림은 <code>docs/design.html</code> 안의 Mermaid 원문입니다. 구조를 바꾸면 해당 그림의 원문을 함께 고칩니다.</p>
+</main>
+</div>
+
+<script type="module">
+  const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  try {
+    const { default: mermaid } = await import("https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs");
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: dark ? "dark" : "neutral",
+      flowchart: { htmlLabels: true, useMaxWidth: true },
+      sequence: { useMaxWidth: false },
+      class: { useMaxWidth: false },
+      securityLevel: "strict",
+    });
+    await mermaid.run({ querySelector: "pre.mermaid", suppressErrors: false });
+  } catch (error) {
+    document.getElementById("offline").style.display = "block";
+    console.error(error);
+  }
+</script>
+</body>
+</html>

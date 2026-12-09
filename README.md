@@ -1,6 +1,10 @@
-# GeoSync50
+# Geosync
 
 언리얼 엔진 5.7.4 데디케이티드 서버에 50명이 로비로 모인 뒤, Cesium 지형 위에서 서버가 계산한 MGRS 위치를 모두가 같은 값으로 보는 프로젝트입니다. 설계는 사양서 「Cesium 지형 기반 50인 데디케이티드 서버 · MGRS 위치 동기화 사양서」를 따릅니다.
+
+설계 그림(시스템 구성, 모듈, 클래스, 기능별 흐름)은 [docs/design.html](docs/design.html)에 있습니다. Mermaid로 그리므로 브라우저에서 엽니다.
+
+프로젝트 이름은 2026-12-10에 GeoSync50에서 Geosync로 바꿨습니다. 그 전에 저장한 에셋이 옛 모듈 이름(`/Script/GeoSync50`)을 가리키므로 `Config/DefaultEngine.ini`의 `[CoreRedirects]`가 새 이름으로 이어 줍니다.
 
 ## 구조
 
@@ -8,15 +12,16 @@
 | --- | --- |
 | `Source/GeoMgrs` | 좌표 변환 모듈. 언리얼 좌표(Cesium과 같은 축: X 동, Y 남, Z 위, cm) ↔ WGS84, UTM, MGRS. GeographicLib 2.7(MIT)을 `ThirdParty`에 넣어 함께 빌드합니다. 서버는 Cesium 없이 이 모듈만으로 MGRS를 계산합니다. |
 | `Source/GeoMgrs/Public/GeoMgrsFix.h` | 복제용 MGRS 구조체. 정수 100비트(약 13바이트)로 보내고, 문자열은 각 클라이언트가 같은 정수로 만듭니다. |
-| `Source/GeoSync50` | 게임 모듈. 로비(`AGeoLobbyGameMode`, `AGeoLobbyGameState`, 대기실 화면 `SGeoLobbyWidget`), 세계 맵(`AGeoWorldGameMode`), `AGeoPlayerState`(방장, 입장 순서, 준비 여부, MGRS), `AGeoPlayerController`(콘솔 명령, 서버 요청), `UGeoTestBot`(테스트 봇), `AGeoCharacter`, `UGeoTerrainSubsystem`(화면이 있는 클라이언트에만 Cesium 타일셋을 만듦). 클래스가 나뉜 기준은 아래 "코드 구조". |
-| `Source/GeoSync50Editor` | 에디터 전용 모듈. 구운 하이트맵으로 충돌용 랜드스케이프를 만드는 `UGeoTerrainEditorLibrary`. 게임·서버 빌드에는 들어가지 않습니다. |
+| `Source/Geosync` | 게임 모듈. 로비(`AGeoLobbyGameMode`, `AGeoLobbyGameState`, 대기실 화면 `SGeoLobbyWidget`), 세계 맵(`AGeoWorldGameMode`), `AGeoPlayerState`(방장, 입장 순서, 준비 여부, MGRS), `AGeoPlayerController`(콘솔 명령, 서버 요청), `UGeoTestBot`(테스트 봇), `AGeoCharacter`, `UGeoTerrainSubsystem`(화면이 있는 클라이언트에만 Cesium 타일셋을 만듦). 클래스가 나뉜 기준은 아래 "코드 구조". |
+| `Source/GeosyncEditor` | 에디터 전용 모듈. 구운 하이트맵으로 충돌용 랜드스케이프를 만드는 `UGeoTerrainEditorLibrary`. 게임·서버 빌드에는 들어가지 않습니다. |
 | `Tools/terrain` | 지형 파이프라인(Python, `Tools/.venv`). 공개 데이터 받기, 굽기, 3D Tiles 만들기, 타일 서버, 검증. |
 | `Config/DefaultGame.ini` | 최대 인원 50(엔진 기본 16), 지역 원점(임시: 서울시청 37.5665, 126.9780, 지면 타원체고 52.01 m), 지오이드 높이 23.09 m, 타일 주소, 시작 인원, MGRS 갱신 5 Hz. |
 | `Content/Maps` | `L_Lobby`, `L_Transition`, `L_World`(숨긴 충돌용 랜드스케이프 `Terrain_Collision`, CesiumGeoreference). `Tools/create_maps.py`로 빈 맵을 만들고 `Tools/import_terrain.py`로 지형을 넣습니다. |
 | `Tools/` | 맵 생성, Cesium 좌표 교차 검증, MGRS 기준값 생성, 서버+봇 세션 실행·비교 스크립트. |
-| `Source/GeoSync50` (훈련지역 편집) | `AGeoAreaEditorGameMode`·`AGeoAreaEditorController`(L_AreaEditor), `AGeoAreaEditorPawn`(지구 카메라), `UGeoAreaEditorWidget` 등 위젯의 C++ 부모(화면), `UGeoAreaCatalog`(목록 동기화·생성·이름 변경·삭제), `UGeoAreaEditorModel`(목록·초안·이름 검사), `UGeoAreaServerSubsystem`(REST 클라이언트). 아래 "코드 구조". |
+| `Source/Geosync` (훈련지역 편집) | `AGeoAreaEditorGameMode`·`AGeoAreaEditorController`(L_AreaEditor), `AGeoAreaEditorPawn`(지구 카메라), `UGeoAreaEditorWidget` 등 위젯의 C++ 부모(화면), `UGeoAreaCatalog`(목록 동기화·생성·이름 변경·삭제), `UGeoAreaEditorModel`(목록·초안·이름 검사), `UGeoAreaServerSubsystem`(REST 클라이언트). 아래 "코드 구조". |
 | `Design/AreaEditor.dwocanvas.json` | 훈련지역 편집 화면 디자인. `Tools/ui/make_area_editor_design.py`가 쓰고, DwoCanvas가 `/Game/UI/AreaEditor/WBP_*`로 가져옵니다(재임포트 기록은 `DwoCanvas/Records`). |
 | `Tools/AreaServer` | 훈련지역 서버(FastAPI + SQLite, 포트 8090). 자세한 내용은 그 폴더의 README. |
+| `docs/design.html` | 설계 보고서(소프트웨어 설계, 기능 단위 설계 그림). |
 | `Plugins/CesiumForUnreal` | Cesium for Unreal v2.31.0(UE 5.7용). 1.4 GB라 저장소에 넣지 않습니다. GitHub 릴리스의 `CesiumForUnreal-57-v2.31.0.zip`을 `Plugins/`에 풉니다. |
 
 ## 코드 구조
@@ -27,16 +32,16 @@
 
 | 무엇 | 어디 |
 | --- | --- |
-| 주소, 맵, 위젯 클래스, 원점, 시작 인원 | `UGeoSyncSettings` (`DefaultGame.ini`의 `/Script/GeoSync50.GeoSyncSettings`) |
-| 로비·스폰·캐릭터·봇·대기실 화면의 수치와 색 | `UGeoPlaySettings` (`/Script/GeoSync50.GeoPlaySettings`) |
-| 지구 카메라, 사각형 규칙, 이름 길이, 대기 시간, 색·크기, 격자, 카메라 단축키, 사진 층 | `UGeoAreaEditorSettings` (`/Script/GeoSync50.GeoAreaEditorSettings`) |
+| 주소, 맵, 위젯 클래스, 원점, 시작 인원 | `UGeoSyncSettings` (`DefaultGame.ini`의 `/Script/Geosync.GeoSyncSettings`) |
+| 로비·스폰·캐릭터·봇·대기실 화면의 수치와 색 | `UGeoPlaySettings` (`/Script/Geosync.GeoPlaySettings`) |
+| 지구 카메라, 사각형 규칙, 이름 길이, 대기 시간, 색·크기, 격자, 카메라 단축키, 사진 층 | `UGeoAreaEditorSettings` (`/Script/Geosync.GeoAreaEditorSettings`) |
 | 명령줄 옵션 이름 | 기능별 네임스페이스: `GeoPlayOptions`, `GeoAreaEditorOptions`, `GeoAreaScriptOptions`. 읽는 곳은 `FGeoCommandLine` 하나 |
 | WGS84 상수와 타원체 계산 | `GeoEllipsoid` |
 | 훈련지역 서버의 주소 규칙·JSON 필드 이름·오류 코드 | `GeoAreaServerSubsystem.cpp`의 `GeoAreaRest` |
 | `imagery.json` 키 | `GeoGlobeImagery.cpp`의 `GeoImageryFile`, Python은 `Tools/imagery_tiles.py` |
 | 스크립트가 쓰는 폴더·포트·파일 이름 | `Tools/geosync_paths.py`, 지형은 `Tools/terrain/terrain_common.py`, 서버는 `Tools/AreaServer/area_settings.py` |
 
-기본값은 코드에 있는 그대로이므로 `DefaultGame.ini`에 적지 않아도 이전과 같이 동작합니다. 바꾸려면 프로젝트 설정의 "GeoSync50 - ..." 항목이나 ini에 적습니다.
+기본값은 코드에 있는 그대로이므로 `DefaultGame.ini`에 적지 않아도 이전과 같이 동작합니다. 바꾸려면 프로젝트 설정의 "Geosync - ..." 항목이나 ini에 적습니다.
 
 **훈련지역 편집**
 
@@ -72,33 +77,33 @@
 ## 빌드
 
 ```powershell
-& "C:\Program Files\Epic Games\UE_5.7\Engine\Build\BatchFiles\Build.bat" GeoSync50Editor Win64 Development "-Project=$PWD\GeoSync50.uproject" -WaitMutex
+& "C:\Program Files\Epic Games\UE_5.7\Engine\Build\BatchFiles\Build.bat" GeosyncEditor Win64 Development "-Project=$PWD\Geosync.uproject" -WaitMutex
 ```
 
-`GeoSync50Server`·`GeoSync50Client` 타깃은 소스 빌드 엔진(UE 5.7.4)이 있어야 빌드됩니다. 런처 엔진으로는 아래처럼 `UnrealEditor.exe -server`로 데디케이티드 서버를 띄웁니다. 에디터 실행 파일에 서버 코드가 들어 있어서, `-server`를 주면 에디터 화면 없이 렌더링 없는 서버 프로세스로 돕니다. 서버 PC에 엔진과 프로젝트 원본이 있어야 하고 메모리를 더 쓰므로 개발·검증용입니다.
+`GeosyncServer`·`GeosyncClient` 타깃은 소스 빌드 엔진(UE 5.7.4)이 있어야 빌드됩니다. 런처 엔진으로는 아래처럼 `UnrealEditor.exe -server`로 데디케이티드 서버를 띄웁니다. 에디터 실행 파일에 서버 코드가 들어 있어서, `-server`를 주면 에디터 화면 없이 렌더링 없는 서버 프로세스로 돕니다. 서버 PC에 엔진과 프로젝트 원본이 있어야 하고 메모리를 더 쓰므로 개발·검증용입니다.
 
 ### Windows 클라이언트 패키지
 
-런처 엔진으로 만들 수 있습니다(게임 타깃 `GeoSync50`, Development). 결과는 `Packaged\Windows\GeoSync50.exe`입니다.
+런처 엔진으로 만들 수 있습니다(게임 타깃 `Geosync`, Development). 결과는 `Packaged\Windows\Geosync.exe`입니다.
 
 ```powershell
-& "C:\Program Files\Epic Games\UE_5.7\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun "-project=$PWD\GeoSync50.uproject" -noP4 -platform=Win64 -clientconfig=Development -target=GeoSync50 -build -cook -stage -pak -archive "-archivedirectory=$PWD\Packaged" -utf8output -unattended
+& "C:\Program Files\Epic Games\UE_5.7\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun "-project=$PWD\Geosync.uproject" -noP4 -platform=Win64 -clientconfig=Development -target=Geosync -build -cook -stage -pak -archive "-archivedirectory=$PWD\Packaged" -utf8output -unattended
 # 패키지 클라이언트로 접속
-Packaged\Windows\GeoSync50.exe 127.0.0.1:7777 -windowed -ResX=1280 -ResY=720
+Packaged\Windows\Geosync.exe 127.0.0.1:7777 -windowed -ResX=1280 -ResY=720
 ```
 
-세계 맵은 서버 이동으로만 열리므로 `DefaultGame.ini`의 `MapsToCook`에 맵 세 개를 모두 적어 두었습니다. 패키지 클라이언트의 로그와 스크린샷은 `Packaged\Windows\GeoSync50\Saved`에 쌓입니다.
+세계 맵은 서버 이동으로만 열리므로 `DefaultGame.ini`의 `MapsToCook`에 맵 세 개를 모두 적어 두었습니다. 패키지 클라이언트의 로그와 스크린샷은 `Packaged\Windows\Geosync\Saved`에 쌓입니다.
 
 ## 실행
 
 ```powershell
 # 서버 (로비 맵, 8명이 모두 준비되면 세계 맵으로 이동)
-& "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor.exe" "$PWD\GeoSync50.uproject" "/Game/Maps/L_Lobby?StartPlayers=8" -server -port=7777 -log
+& "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor.exe" "$PWD\Geosync.uproject" "/Game/Maps/L_Lobby?StartPlayers=8" -server -port=7777 -log
 # 클라이언트
-& "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor.exe" "$PWD\GeoSync50.uproject" 127.0.0.1:7777 -game -windowed -ResX=1280 -ResY=720
+& "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor.exe" "$PWD\Geosync.uproject" 127.0.0.1:7777 -game -windowed -ResX=1280 -ResY=720
 ```
 
-다른 PC에서 접속받으려면 서버 PC에서 UDP 7777(게임)과 TCP 8080(타일)을 방화벽에서 열고, 클라이언트는 `<서버IP>:7777`과 `-geotiles=http://<서버IP>:8080/tileset.json`으로 접속합니다. 서버는 `StartPlayers`명이 모두 준비하면 세계 맵으로 이동합니다. 인원이 적을 때는 방장이 시작을 누르거나 `?LobbyTimeout=120`을 붙입니다. 서버 로그는 `Saved\Logs\GeoSync50.log`, 위치 기록은 `Saved\Logs\mgrs-server-*.jsonl`입니다.
+다른 PC에서 접속받으려면 서버 PC에서 UDP 7777(게임)과 TCP 8080(타일)을 방화벽에서 열고, 클라이언트는 `<서버IP>:7777`과 `-geotiles=http://<서버IP>:8080/tileset.json`으로 접속합니다. 서버는 `StartPlayers`명이 모두 준비하면 세계 맵으로 이동합니다. 인원이 적을 때는 방장이 시작을 누르거나 `?LobbyTimeout=120`을 붙입니다. 서버 로그는 `Saved\Logs\Geosync.log`, 위치 기록은 `Saved\Logs\mgrs-server-*.jsonl`입니다.
 
 ### 대기실
 
@@ -126,7 +131,7 @@ URL 옵션: `?StartPlayers=N`(시작 인원), `?MaxPlayers=N`(최대 인원), `?
 
 ### 훈련지역 편집
 
-대기실의 **훈련지역 편집** 버튼은 로비 서버를 나가 `L_AreaEditor`(혼자 쓰는 레벨)로 갑니다. **로비로**를 누르면 같은 로비 서버에 다시 접속합니다. 방장이었다면 나갈 때 방장이 넘어갑니다. 설계는 사양서 「GeoSync50 훈련지역 편집 화면 사양서」를 따릅니다.
+대기실의 **훈련지역 편집** 버튼은 로비 서버를 나가 `L_AreaEditor`(혼자 쓰는 레벨)로 갑니다. **로비로**를 누르면 같은 로비 서버에 다시 접속합니다. 방장이었다면 나갈 때 방장이 넘어갑니다. 설계는 사양서 「Geosync 훈련지역 편집 화면 사양서」를 따릅니다.
 
 - 왼쪽 목록은 훈련지역 서버(`Tools/AreaServer`)에서 받아 오고 5초마다 바뀐 것만 다시 받습니다. 서버가 꺼져 있으면 그렇다고 알리고 5초마다 다시 연결합니다.
 - 가운데는 WGS84 타원체 지구(Cesium `FromEllipsoid`, 네트워크 없음)와 위도·경도 격자입니다. 처음에는 한반도 위 20,000 km에서 지구 전체가 보입니다. 지구 사진이 있으면 그 위에 입힙니다(아래 「지구 사진」). 훈련지역마다 마커가 있고, 저장된 것은 진하게, 저장 안 된 초안은 흐리게 보입니다. 지구 뒤편 마커는 그리지 않습니다.
@@ -200,29 +205,29 @@ Tools/.venv/Scripts/python.exe -I Tools/make_detail_imagery.py Saved/Terrain/ngi
 
 ```powershell
 # 단위 테스트 4개 (MGRS·UTM·좌표계·복제 직렬화)
-& "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\GeoSync50.uproject" "-ExecCmds=Automation RunTests GeoSync50;Quit" -unattended -nullrhi
+& "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Geosync.uproject" "-ExecCmds=Automation RunTests Geosync;Quit" -unattended -nullrhi
 # Cesium과 좌표 변환 일치 확인
-& "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\GeoSync50.uproject" -run=pythonscript "-script=$PWD\Tools\verify_cesium_frame.py" -unattended
+& "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Geosync.uproject" -run=pythonscript "-script=$PWD\Tools\verify_cesium_frame.py" -unattended
 # 서버 + 봇 세션 (V-04 로비, V-05 MGRS 일관성, G-1~G-3 지형)
 # -ShotClient: 봇 1이 화면을 켜고 타일을 받아 -ShotGo 지점(남산)으로 GeoGo한 뒤 스크린샷 4장을 찍습니다.
 powershell -File Tools\run_session.ps1 -Bots 8 -MaxPlayers 8 -ExtraClients 1 -Seconds 90 -ShotClient -ShotGo 52SCG2228857923
 # 같은 세션을 패키지 클라이언트로(서버는 그대로 에디터). 다른 서버가 7777을 쓰고 있으면 -Port로 바꿉니다.
-powershell -File Tools\run_session.ps1 -Bots 8 -MaxPlayers 8 -ExtraClients 1 -Seconds 90 -ShotClient -ShotGo 52SCG2228857923 -ClientExe Packaged\Windows\GeoSync50.exe -Port 7790 -TilePort 8090
+powershell -File Tools\run_session.ps1 -Bots 8 -MaxPlayers 8 -ExtraClients 1 -Seconds 90 -ShotClient -ShotGo 52SCG2228857923 -ClientExe Packaged\Windows\Geosync.exe -Port 7790 -TilePort 8090
 # 방장 시작: 자동 시작이 걸리지 않게 최대 인원을 봇보다 크게 둡니다. 마지막 봇(방장 아님)이 먼저 시작을 눌러 거절되고,
 # 방장 봇이 5명이 모이면 시작합니다. -LobbyShot: 화면 클라이언트가 대기실 화면을 찍습니다.
 # -HostLeave: 방장(봇 1)이 5명이 모이면 게임을 끄고, 이어받은 방장이 남은 4명으로 시작합니다.
 #   -ShotClient -ShotIndex 2를 함께 주면 새 방장 화면을 넘겨받은 직후에 찍습니다.
-powershell -File Tools\run_session.ps1 -Bots 5 -MaxPlayers 50 -Seconds 90 -HostStart -ShotClient -LobbyShot -ShotGo 52SCG2228857923 -ClientExe Packaged\Windows\GeoSync50.exe -TilePort 8090
+powershell -File Tools\run_session.ps1 -Bots 5 -MaxPlayers 50 -Seconds 90 -HostStart -ShotClient -LobbyShot -ShotGo 52SCG2228857923 -ClientExe Packaged\Windows\Geosync.exe -TilePort 8090
 ```
 
-같은 포트에 다른 서버가 떠 있으면 클라이언트가 그 서버로 붙으므로, 스크립트는 포트가 쓰이고 있으면 시작하지 않습니다. 패키지의 `GeoSync50.exe`는 실제 게임(`GeoSync50\Binaries\Win64\GeoSync50.exe`)을 자식 프로세스로 띄우는 실행기라서, 스크립트는 실제 게임을 직접 띄웁니다(실행기를 끄면 게임이 남습니다).
+같은 포트에 다른 서버가 떠 있으면 클라이언트가 그 서버로 붙으므로, 스크립트는 포트가 쓰이고 있으면 시작하지 않습니다. 패키지의 `Geosync.exe`는 실제 게임(`Geosync\Binaries\Win64\Geosync.exe`)을 자식 프로세스로 띄우는 실행기라서, 스크립트는 실제 게임을 직접 띄웁니다(실행기를 끄면 게임이 남습니다).
 
 G-3은 위치 기록이 0.1 cm로 반올림되어 있어 1 m 경계에서 1.5 mm 안쪽인 점은 불일치로 세지 않고 따로 셉니다. G-1은 캡슐 아래쪽 반구와 가장 가까운 지면 삼각형 사이 간격을 재고(엔진이 유지하는 1.9~2.4 cm, 허용 -1~3.4 cm), 서버가 공중(낙하·점프)으로 기록한 위치는 땅속에 있지 않은지만 봅니다.
 
 50명 세션(패키지 봇 50 + 정원 초과 1). 봇 50개를 한꺼번에 띄우면 프레임 제한 없는 봇들이 CPU를 다 써서 늦게 뜬 봇이 3분 넘게 시작하지 못하므로 `-BotMaxFps`로 묶습니다. `-MinFreeMB`는 남은 메모리가 그 아래면 봇을 더 띄우지 않습니다.
 
 ```powershell
-powershell -File Tools\run_session.ps1 -Bots 50 -MaxPlayers 50 -ExtraClients 1 -Seconds 150 -Port 7790 -ClientExe Packaged\Windows\GeoSync50.exe -MinFreeMB 2500 -LobbyTimeout 240 -BotMaxFps 20
+powershell -File Tools\run_session.ps1 -Bots 50 -MaxPlayers 50 -ExtraClients 1 -Seconds 150 -Port 7790 -ClientExe Packaged\Windows\Geosync.exe -MinFreeMB 2500 -LobbyTimeout 240 -BotMaxFps 20
 ```
 
 | 항목 | 결과 (2026-12-01, Ryzen 9 5900X, 32 GB) |
@@ -260,7 +265,7 @@ Tools\.venv\Scripts\python.exe Tools\terrain\bake_terrain.py --set-origin-height
 Tools\.venv\Scripts\python.exe Tools\terrain\make_tiles.py
 Tools\.venv\Scripts\python.exe Tools\terrain\verify_tiles.py
 # 4. 맵에 충돌 랜드스케이프 넣기(랜드스케이프와 굽기 결과를 600개 지점에서 비교)
-& "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\GeoSync50.uproject" -run=pythonscript "-script=$PWD\Tools\import_terrain.py" -unattended -AllowCommandletRendering
+& "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\Geosync.uproject" -run=pythonscript "-script=$PWD\Tools\import_terrain.py" -unattended -AllowCommandletRendering
 # 5. 타일 서버(데디케이티드 서버 옆에서 실행. 클라이언트는 TerrainTilesetUrl이나 -geotiles=<주소>로 지정)
 python Tools\terrain\serve_tiles.py --port 8080
 ```
