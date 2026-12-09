@@ -90,6 +90,10 @@ public:
 
 	UGeoAreaEditorModel* GetModel() const { return Model; }
 	bool IsListLoaded() const { return bListLoaded; }
+	/** The first list request has an answer: the list, or that the server cannot be reached. */
+	bool HasListAnswer() const { return bListLoaded || bListFailed; }
+	/** What the detail panel says under the buttons (why 생성하기 is off, for a draft). */
+	FString GetDetailNotice() const;
 	bool IsBusy() const { return bRequestInFlight; }
 	bool IsDetailOpen() const { return bDetailOpen; }
 	bool IsDetailSliding() const { return SlideAlpha != (bDetailOpen ? 1.f : 0.f); }
@@ -236,6 +240,7 @@ private:
 	UPROPERTY(Transient, VisibleInstanceOnly, Category = "State") bool bListLoaded = false;
 	UPROPERTY(Transient, VisibleInstanceOnly, Category = "State") bool bRequestInFlight = false;
 	bool bPollInFlight = false;
+	bool bListFailed = false;  // the last list request got no answer
 	UPROPERTY(Transient, VisibleInstanceOnly, Category = "State") bool bConnectionLost = false;
 	double NextPollTime = 0.0;
 	UPROPERTY(Transient, VisibleInstanceOnly, Category = "State") bool bDetailOpen = false;

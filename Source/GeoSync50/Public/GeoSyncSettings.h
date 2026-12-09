@@ -75,6 +75,11 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor")
 	FString AreaEditorImagery = TEXT("Imagery/Earth");
 
+	/** Sharper imagery of part of Korea over the Earth picture (NGII orthophotos and the like): a folder made by
+	 *  Tools/make_detail_imagery.py, relative to Content. Missing: the Earth picture only. Command line: -geoareadetail=<folder> */
+	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor")
+	FString AreaEditorDetailImagery = TEXT("Imagery/Korea");
+
 	/** The area editor level the lobby's "훈련지역 편집" button opens. */
 	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor")
 	FString AreaEditorMap = TEXT("/Game/Maps/L_AreaEditor");

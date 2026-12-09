@@ -28,11 +28,13 @@
 
 namespace
 {
-	/** Drapes the local Earth imagery (Tools/make_earth_imagery.py) over the globe; false when there is none. */
-	bool AddEarthImagery(ACesium3DTileset* Globe)
+	/**
+	 * Drapes a folder of local tiles (Tools/make_earth_imagery.py or make_detail_imagery.py: imagery.json and
+	 * {z}/{x}/{y} pictures) over the globe as one Cesium overlay layer; false when the folder has none.
+	 * A "rectangle" in imagery.json bounds the layer (the detail of part of Korea); without one it covers the earth.
+	 */
+	bool AddImagery(ACesium3DTileset* Globe, FString Dir, const TCHAR* LayerKey, const TCHAR* What)
 	{
-		FString Dir = UGeoSyncSettings::Get().AreaEditorImagery;
-		FParse::Value(FCommandLine::Get(), TEXT("-geoareaimagery="), Dir);
 		if (Dir.IsEmpty())
 		{
 			return false;
@@ -47,10 +49,10 @@ namespace
 		if (!FFileHelper::LoadFileToString(Json, *FPaths::Combine(Dir, TEXT("imagery.json")))
 			|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Info) || !Info.IsValid())
 		{
-			UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: no Earth imagery in %s (Tools/make_earth_imagery.py makes it), plain globe"), *Dir);
+			UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: no %s imagery in %s"), What, *Dir);
 			return false;
 		}
-		UCesiumUrlTemplateRasterOverlay* Overlay = NewObject<UCesiumUrlTemplateRasterOverlay>(Globe, TEXT("EarthImagery"));
+		UCesiumUrlTemplateRasterOverlay* Overlay = NewObject<UCesiumUrlTemplateRasterOverlay>(Globe, FName(FString(What) + TEXT("Imagery")));
 		FString Ext = TEXT("jpg");
 		Info->TryGetStringField(TEXT("format"), Ext);
 		Dir.ReplaceInline(TEXT("\\"), TEXT("/"));
@@ -60,15 +62,36 @@ namespace
 		Overlay->bSpecifyTilingScheme = true;
 		Overlay->RootTilesX = Info->GetIntegerField(TEXT("rootTilesX"));
 		Overlay->RootTilesY = Info->GetIntegerField(TEXT("rootTilesY"));
+		const TArray<TSharedPtr<FJsonValue>>* Rect = nullptr;
+		if (Info->TryGetArrayField(TEXT("rectangle"), Rect) && Rect->Num() == 4)
+		{
+			Overlay->RectangleWest = (*Rect)[0]->AsNumber();
+			Overlay->RectangleSouth = (*Rect)[1]->AsNumber();
+			Overlay->RectangleEast = (*Rect)[2]->AsNumber();
+			Overlay->RectangleNorth = (*Rect)[3]->AsNumber();
+		}
 		Overlay->MinimumLevel = 0;
 		Overlay->MaximumLevel = Info->GetIntegerField(TEXT("maxLevel"));
 		Overlay->TileWidth = Overlay->TileHeight = Info->GetIntegerField(TEXT("tileSize"));
-		Overlay->MaterialLayerKey = TEXT("Overlay0");
+		Overlay->MaterialLayerKey = LayerKey;
 		Globe->AddInstanceComponent(Overlay);
 		Overlay->RegisterComponent();
-		UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: Earth imagery %s (levels 0-%d, %s)"), *Dir, Overlay->MaximumLevel,
+		UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: %s imagery %s as %s (W %.4f S %.4f E %.4f N %.4f, levels 0-%d, %s)"), What, *Dir, LayerKey,
+			Overlay->RectangleWest, Overlay->RectangleSouth, Overlay->RectangleEast, Overlay->RectangleNorth, Overlay->MaximumLevel,
 			*Info->GetStringField(TEXT("source")));
 		return true;
+	}
+
+	/** The Earth picture under everything, then the sharper detail of part of Korea on top where there is one. */
+	bool AddEarthImagery(ACesium3DTileset* Globe)
+	{
+		const UGeoSyncSettings& Settings = UGeoSyncSettings::Get();
+		FString Earth = Settings.AreaEditorImagery, Detail = Settings.AreaEditorDetailImagery;
+		FParse::Value(FCommandLine::Get(), TEXT("-geoareaimagery="), Earth);
+		FParse::Value(FCommandLine::Get(), TEXT("-geoareadetail="), Detail);
+		const bool bEarth = AddImagery(Globe, Earth, TEXT("Overlay0"), TEXT("Earth"));
+		AddImagery(Globe, Detail, TEXT("Overlay1"), TEXT("Detail"));
+		return bEarth;
 	}
 }
 
@@ -266,7 +289,8 @@ void AGeoAreaEditorController::BuildScript()
 		{
 			const FString Name = V[0];
 			const double Lat = FCString::Atod(*V[1]), Lon = FCString::Atod(*V[2]);
-			Steps.Add({TEXT("create"), Loaded, [S] { S->PressCreate(); }});
+			// Also without the server: a draft can be made and drawn, only 생성하기 waits for the server.
+			Steps.Add({TEXT("create"), [S] { return S->HasListAnswer(); }, [S] { S->PressCreate(); }});
 			Steps.Add({TEXT("fly"), Idle, [P, Lat, Lon] { P->FlyTo(Lat, Lon, 30000.0, 0.5f); }});
 			Steps.Add({TEXT("drag on"), [P] { return !P->IsFlying(); }, [S] { S->PressDragToggle(); }, 1.5f});
 			Steps.Add({TEXT("drag"), [] { return true; }, [this, S]
@@ -278,7 +302,8 @@ void AGeoAreaEditorController::BuildScript()
 			}});
 			Steps.Add({TEXT("name"), [] { return true; }, [this, S, Name]
 			{
-				UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: markers after drag: %s"), *DescribeMarkers(S));
+				UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: markers after drag: %s; button '%s' (%s), notice '%s'"), *DescribeMarkers(S),
+					*S->GetPrimaryLabel(), S->IsPrimaryEnabled() ? TEXT("enabled") : TEXT("disabled"), *S->GetDetailNotice());
 				S->TypeName(Name, false);
 			}, 0.3f});
 			Steps.Add({TEXT("named"), [] { return true; }, [this, S] { Shot(TEXT("draft")); }, 0.3f});
@@ -291,8 +316,8 @@ void AGeoAreaEditorController::BuildScript()
 			}, CreateDelay});
 			Steps.Add({TEXT("created"), Idle, [this, S]
 			{
-				UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: after create: button '%s' (%s), toast '%s', markers: %s"),
-					*S->GetPrimaryLabel(), S->IsPrimaryEnabled() ? TEXT("enabled") : TEXT("disabled"), *S->GetToast(), *DescribeMarkers(S));
+				UE_LOG(LogGeoSync, Log, TEXT("AreaEditor: after create: button '%s' (%s), notice '%s', toast '%s', markers: %s"),
+					*S->GetPrimaryLabel(), S->IsPrimaryEnabled() ? TEXT("enabled") : TEXT("disabled"), *S->GetDetailNotice(), *S->GetToast(), *DescribeMarkers(S));
 				Shot(TEXT("created"));
 			}, 0.5f});
 		}

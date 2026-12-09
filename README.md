@@ -91,12 +91,12 @@ URL 옵션: `?StartPlayers=N`(시작 인원), `?MaxPlayers=N`(최대 인원), `?
   | N / U / R | 북쪽 위로 / 똑바로 내려다보기 / 둘 다 |
   | Home | 지구 전체 보기 |
 - **+ 훈련지역 생성**: 서버에 올리기 전의 초안("새 훈련지역 N")을 만들고 오른쪽 패널을 엽니다. **사각 드래그**를 켜고 지구 위에 사각형을 그리면 중심 → MGRS(1 m) → 그 칸의 중심 위도·경도가 정해지고 흐린 마커가 생깁니다. 한 변은 0.5~20 km입니다. 사각 드래그를 켜면 화면 폭이 약 40 km인 높이로 내려가고(200 km보다 높거나 3 km보다 낮을 때), 그리는 동안 커서 옆에 크기(예: `5.9 × 4.3 km`)가 보입니다. 범위를 벗어나면 테두리와 글자가 빨갛게 바뀌고 "너무 큼(한 변 20 km 이하)"처럼 알려 줍니다. 사각 드래그가 켜져 있을 때도 휠과 오른쪽 드래그는 그대로 씁니다.
-- 이름은 목록·패널·마커에 글자마다 함께 바뀌고, 겹치면 패널에 알립니다(대소문자·앞뒤 공백 무시). **생성하기**로 서버에 올리면 마커가 진해지고 버튼이 **편집하기**로 바뀝니다. 저장된 항목의 이름은 Enter로 서버에 반영합니다. **삭제**는 확인을 받습니다.
+- 이름은 목록·패널·마커에 글자마다 함께 바뀌고, 겹치면 패널에 알립니다(대소문자·앞뒤 공백 무시). **생성하기**는 위치가 정해지고 이름에 문제가 없고 훈련지역 서버에 연결돼 있을 때만 켜지며, 꺼져 있으면 패널 아래에 이유(서버에 연결되지 않음, 위치 없음, 이름 문제)를 적습니다. 서버 없이도 초안을 만들고 위치를 그려 둘 수 있고, 서버가 켜지면(5초마다 다시 연결) 바로 생성할 수 있습니다. 생성하기로 서버에 올리면 마커가 진해지고 버튼이 **편집하기**로 바뀝니다. 저장된 항목의 이름은 Enter로 서버에 반영합니다. **삭제**는 확인을 받습니다.
 - **편집하기**는 지형편집레벨(`TerrainEditorMap`, 아직 없음)을 엽니다. 지금은 "아직 준비되지 않았습니다"를 알립니다.
 
 설정(`DefaultGame.ini`): `AreaServerUrl`(명령줄 `-AreaServerUrl=`), `AreaEditorMap`, 위젯 클래스 3개, `TerrainEditorMap`, `AreaEditorImagery`(명령줄 `-geoareaimagery=폴더`). 작성자 이름은 `-geouser=이름`, 없으면 Windows 사용자 이름입니다.
 
-시험용 명령줄(`L_AreaEditor`): `-geoareacreate=이름,위도,경도`, `-geoarearename=이전|새 이름`, `-geoareadelete=이름`, `-geoareatype=이름|글자`, `-geoareapick=이름`, `-geoareaflyto=위도,경도,km`, `-geoareagrab=dx,dy`(화면 가운데에서 왼쪽 드래그, 잡은 지점이 커서 아래에 남는지 기록), `-geoareasizes`(작은·중간·큰 사각형의 크기 표시를 기록하고 찍음), `-geoareawheel=N`(가운데에서 휠 N칸, 음수는 축소), `-geoareaev=값`(노출 조정), `-geoareacreatedelay=초`, `-geoareaback=초`, `-geoareashot`, `-geoareaquit=초`. 대기실에서는 `-geoopenareaeditor[=초]`.
+시험용 명령줄(`L_AreaEditor`): `-geoareacreate=이름,위도,경도`, `-geoarearename=이전|새 이름`, `-geoareadelete=이름`, `-geoareatype=이름|글자`, `-geoareapick=이름`, `-geoareaflyto=위도,경도,km`, `-geoareagrab=dx,dy`(화면 가운데에서 왼쪽 드래그, 잡은 지점이 커서 아래에 남는지 기록), `-geoareasizes`(작은·중간·큰 사각형의 크기 표시를 기록하고 찍음), `-geoareawheel=N`(가운데에서 휠 N칸, 음수는 축소), `-geoareaev=값`(노출 조정), `-geoareaimagery=폴더`, `-geoareadetail=폴더`(지구 사진·상세 사진 폴더), `-geoareacreatedelay=초`, `-geoareaback=초`, `-geoareashot`, `-geoareaquit=초`. 대기실에서는 `-geoopenareaeditor[=초]`.
 
 화면을 고칠 때는 디자인 생성기를 고친 뒤 다시 가져옵니다(에디터를 닫고).
 
@@ -121,6 +121,20 @@ python -I Tools/make_earth_imagery.py _downloads/bluemarble/world.topo.bathy.200
 ```
 
 512 px 타일, 뿌리 2×1, 원본 해상도까지만 단계를 만듭니다(21600×10800이면 0~4단계, 가장 고운 단계가 적도에서 약 2.4 km/px). 그래서 수백 km 높이까지는 선명하고, 100 km보다 가까우면 흐려집니다.
+
+#### 한반도 상세 사진(국토지리정보원 정사영상 등)
+
+한반도 일부를 더 선명하게 보려면 좌표가 있는 사진(국토지리정보원 정사영상 도엽: `.tif` + `.tfw`, 또는 그것들이 든 `.zip`, GeoTIFF 등)을 `Tools/make_detail_imagery.py`로 잘라 `Content/Imagery/Korea`에 둡니다. 지구 사진 위에 두 번째 층(`Overlay1`)으로, 사진이 덮는 직사각형 안에만 입혀집니다(설정 `AreaEditorDetailImagery`, 명령줄 `-geoareadetail=폴더`). 국토지리정보원 자료는 국토정보플랫폼(map.ngii.go.kr, 로그인 필요)에서 직접 받습니다.
+
+```powershell
+# 받은 도엽(.zip 그대로도 됨)을 한 폴더에 모아 둡니다. 좌표계가 없는 파일은 --crs, 없으면 EPSG:5186부터 한국 좌표계를 차례로 맞춰 봅니다.
+Tools/.venv/Scripts/python.exe -I Tools/make_detail_imagery.py Saved/Terrain/ngii_in/ortho --crs EPSG:5186 --res-m 1 --source "국토지리정보원 정사영상 (공공누리 유형 확인)"
+```
+
+- 타일은 512 px WebP(투명 포함), 사진의 해상도(최소 1 m/px)까지 단계를 만듭니다. 타일이 `--max-tiles`(기본 60,000)보다 많아지면 만들지 않고 알립니다. 넓은 지역이면 `--res-m`을 키웁니다(예: 20 km × 20 km를 1 m로 만들면 0~6단계, 약 5,500장).
+- 가장자리에 투명한 여백(2 %)을 둡니다. 여백이 없으면 Cesium이 가장자리 픽셀을 바깥으로 늘여 그립니다.
+- `Content/Imagery/Korea`는 git에서 뺐습니다(`.gitignore`). 국토지리정보원 자료로 만든 파일은 이 PC와 국내 서버에서만 씁니다(해외 저장소에 올리지 않음).
+
 
 ## 검증
 

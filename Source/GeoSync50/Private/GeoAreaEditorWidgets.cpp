@@ -254,6 +254,7 @@ void UGeoAreaEditorWidget::RequestList(bool bForce)
 			}
 			if (!Result.Ok())
 			{
+				Self->bListFailed = true;
 				if (!Self->bListLoaded)
 				{
 					Self->ListStatusText->SetText(LOCTEXT("NoServer", "훈련지역 서버에 연결할 수 없습니다."));
@@ -269,6 +270,7 @@ void UGeoAreaEditorWidget::RequestList(bool bForce)
 				return;
 			}
 			Self->bListLoaded = true;
+			Self->bListFailed = false;
 			Self->bConnectionLost = false;
 			Self->RefreshButton->SetVisibility(ESlateVisibility::Collapsed);
 			const FString Selected = Self->Model->GetSelectedKey();
@@ -424,7 +426,6 @@ void UGeoAreaEditorWidget::RefreshDetail()
 		LatText->SetText(FText::FromString(TEXT("—")));
 		LonText->SetText(FText::FromString(TEXT("—")));
 	}
-	DetailNoticeText->SetText(A->bDraft ? LOCTEXT("DraftNotice", "저장 안 됨: 생성하기를 눌러야 서버에 올라갑니다.") : FText::GetEmpty());
 	PrimaryButtonText->SetText(A->bDraft ? LOCTEXT("Create", "생성하기") : LOCTEXT("Edit", "편집하기"));
 	RefreshButtons();
 }
@@ -445,6 +446,17 @@ void UGeoAreaEditorWidget::RefreshButtons()
 	{
 		const bool bNameOk = Model->ValidateName(A->Key(), Model->ShownName(A->Key())).IsEmpty();
 		PrimaryButton->SetIsEnabled(!bRequestInFlight && (A->bDraft ? (A->bHasLocation && bNameOk && bOnline) : true));
+		// A draft says why it cannot be created yet (the button alone only looks grey).
+		FText Notice;
+		if (A->bDraft)
+		{
+			Notice = !bOnline ? LOCTEXT("CreateOffline", "훈련지역 서버에 연결되지 않아 생성할 수 없습니다. 서버가 켜지면 다시 연결되어 생성할 수 있습니다.")
+				: !A->bHasLocation ? LOCTEXT("CreateNoLocation", "사각 드래그로 위치를 정하면 생성할 수 있습니다.")
+				: !bNameOk ? LOCTEXT("CreateBadName", "이름을 고치면 생성할 수 있습니다.")
+				: LOCTEXT("DraftNotice", "저장 안 됨: 생성하기를 눌러야 서버에 올라갑니다.");
+		}
+		DetailNoticeText->SetText(Notice);
+		PrimaryButton->SetToolTipText(Notice);
 		DeleteButton->SetIsEnabled(!bRequestInFlight && (A->bDraft || bOnline));
 		DragToggleButton->SetIsEnabled(A->bDraft && !bRequestInFlight);
 		NameInput->SetIsEnabled(!bRequestInFlight);
@@ -735,6 +747,11 @@ FString UGeoAreaEditorWidget::GetToast() const
 bool UGeoAreaEditorWidget::IsPrimaryEnabled() const
 {
 	return PrimaryButton->GetIsEnabled();
+}
+
+FString UGeoAreaEditorWidget::GetDetailNotice() const
+{
+	return DetailNoticeText ? DetailNoticeText->GetText().ToString() : FString();
 }
 
 FString UGeoAreaEditorWidget::GetPrimaryLabel() const
