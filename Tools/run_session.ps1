@@ -39,8 +39,60 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Project = Resolve-Path (Join-Path $PSScriptRoot "..\GeoSync50.uproject")
-$Run = Join-Path $PSScriptRoot ("..\Saved\Sessions\" + (Get-Date -Format "yyyyMMdd-HHmmss"))
+
+# The fixed parts of a session (the param() block above holds what a run may change).
+# Paths are relative to the project folder unless they say otherwise; the Python side keeps the same names
+# in Tools\geosync_paths.py (it cannot be imported here).
+$Cfg = @{
+	ProjectFile        = "GeoSync50.uproject"
+	SessionsDir        = "Saved\Sessions"
+	RunNameFormat      = "yyyyMMdd-HHmmss"
+	LogsDir            = "Saved\Logs"
+	ScreenshotsDir     = "Saved\Screenshots"
+	BakeJson           = "Saved\Terrain\bake\bake.json"
+	MgrsLogFilter      = "mgrs-*.jsonl"            # written by the game with -geomgrslog (server: always)
+	ServerLog          = "server.log"
+	MemoryJson         = "memory.json"
+	LobbyMap           = "/Game/Maps/L_Lobby"
+	LocalHost          = "127.0.0.1"
+	TilesetFile        = "tileset.json"
+	BotName            = "Bot"                     # -NAME=Bot<i>
+	# A packaged client: <folder>\GeoSync50.exe is a stub that starts this one (relative to the stub's folder).
+	PackagedGameExe    = "GeoSync50\Binaries\Win64\GeoSync50.exe"
+	# Under Tools
+	Python             = "python"
+	VenvPython         = ".venv\Scripts\python.exe"
+	TileServerScript   = "terrain\serve_tiles.py"
+	CompareScript      = "compare_mgrs_logs.py"
+	GroundScript       = "terrain\check_session_ground.py"
+	# Waits
+	ServerWarmupSec    = 25      # before the first client
+	ExtraClientsWaitSec = 15     # before the clients that must be refused
+	ClientStaggerMs    = 1500    # between headless clients
+	RenderLobbyWaitSec = 90      # at most, for the rendering client to reach the lobby
+	ShutdownWaitSec    = 2
+	# The rendering client
+	ShotResX           = 1600
+	ShotResY           = 900
+	ShotAfterSec       = 25      # -geoshot=
+	LobbyShownText     = "Lobby screen shown"      # the client's log line (GeoLobbyScreen.cpp)
+}
+# The game's own command line switches (Source\GeoSync50\Public\GeoPlayOptions.h): change them together.
+$Opt = @{
+	Bot       = "-geobot"
+	MgrsLog   = "-geomgrslog"
+	HostLeave = "-geohostleave"
+	HostStart = "-geohoststart"
+	StartTry  = "-geostarttry"
+	Shot      = "-geoshot"
+	Tiles     = "-geotiles"
+	Go        = "-geogo"
+	LobbyShot = "-geolobbyshot"
+	HostShot  = "-geohostshot"
+}
+
+$Project = Resolve-Path (Join-Path $PSScriptRoot "..\$($Cfg.ProjectFile)")
+$Run = Join-Path $PSScriptRoot ("..\$($Cfg.SessionsDir)\" + (Get-Date -Format $Cfg.RunNameFormat))
 New-Item -ItemType Directory -Force $Run | Out-Null
 $Run = Resolve-Path $Run
 if ($StartPlayers -lt 0) { $StartPlayers = if ($HostStart) { $MaxPlayers } else { $Bots } }
@@ -50,7 +102,7 @@ if ($ClientExe) {
 	$ClientExe = (Resolve-Path $ClientExe).Path
 	# Packaged\Windows\GeoSync50.exe only starts GeoSync50\Binaries\Win64\GeoSync50.exe as a child process,
 	# which Stop-Process on the stub leaves running: start the real game executable directly.
-	$real = Join-Path (Split-Path $ClientExe) "GeoSync50\Binaries\Win64\GeoSync50.exe"
+	$real = Join-Path (Split-Path $ClientExe) $Cfg.PackagedGameExe
 	if (Test-Path $real) { $ClientExe = $real }
 	$ClientSaved = Join-Path (Split-Path (Split-Path (Split-Path $ClientExe))) "Saved"
 }
@@ -64,24 +116,24 @@ if ($ShotClient -and (Get-NetTCPConnection -LocalPort $TilePort -State Listen -E
 }
 
 # Fresh MGRS logs for this run.
-$Logs = Join-Path (Split-Path $Project) "Saved\Logs"
+$Logs = Join-Path (Split-Path $Project) $Cfg.LogsDir
 New-Item -ItemType Directory -Force $Logs | Out-Null
 # A log still open in another running server stays; only files written during this run are copied later.
-Get-ChildItem $Logs -Filter "mgrs-*.jsonl" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-if ($ClientSaved) { Get-ChildItem (Join-Path $ClientSaved "Logs") -Filter "mgrs-*.jsonl" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue }
+Get-ChildItem $Logs -Filter $Cfg.MgrsLogFilter -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+if ($ClientSaved) { Get-ChildItem (Join-Path $ClientSaved "Logs") -Filter $Cfg.MgrsLogFilter -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue }
 
 $tileServer = $null
 if ($ShotClient) {
-	$tileServer = Start-Process -FilePath "python" -ArgumentList @("-I", "`"$(Join-Path $PSScriptRoot 'terrain\serve_tiles.py')`"", "--port", $TilePort, "--bind", "127.0.0.1") -PassThru -WindowStyle Minimized
+	$tileServer = Start-Process -FilePath $Cfg.Python -ArgumentList @("-I", "`"$(Join-Path $PSScriptRoot $Cfg.TileServerScript)`"", "--port", $TilePort, "--bind", $Cfg.LocalHost) -PassThru -WindowStyle Minimized
 	"tile server pid $($tileServer.Id)"
 }
 
-$serverArgs = @("`"$Project`"", "/Game/Maps/L_Lobby?StartPlayers=${StartPlayers}?MaxPlayers=${MaxPlayers}?LobbyTimeout=${LobbyTimeout}", "-server", "-port=$Port",
-	"-log", "-unattended", "-nosplash", "-abslog=`"$Run\server.log`"")
+$serverArgs = @("`"$Project`"", "$($Cfg.LobbyMap)?StartPlayers=${StartPlayers}?MaxPlayers=${MaxPlayers}?LobbyTimeout=${LobbyTimeout}", "-server", "-port=$Port",
+	"-log", "-unattended", "-nosplash", "-abslog=`"$Run\$($Cfg.ServerLog)`"")
 $server = Start-Process -FilePath $Engine -ArgumentList $serverArgs -PassThru -WindowStyle Minimized
 $serverStart = Get-Date  # kept apart: an exited process no longer reports its StartTime
 "server pid $($server.Id)"
-Start-Sleep -Seconds 25
+Start-Sleep -Seconds $Cfg.ServerWarmupSec
 
 function Get-FreeMB { [math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB) }
 $clients = @()
@@ -98,25 +150,26 @@ for ($i = 1; $i -le $total; $i++) {
 	}
 	# The rendering client is bot 1: it starts slowest (shaders), so it goes first. Extra clients go last,
 	# after the bots have had time to join, so they are the ones refused.
-	if ($i -eq $Bots + 1) { Start-Sleep -Seconds 15 }
+	if ($i -eq $Bots + 1) { Start-Sleep -Seconds $Cfg.ExtraClientsWaitSec }
 	$render = $ShotClient -and $i -eq $ShotIndex
-	$clientArgs = @("127.0.0.1:$Port", "-nosound", "-geobot", "-geomgrslog",
-		"-unattended", "-nosplash", "-abslog=`"$Run\client$i.log`"", "-NAME=Bot$i")
+	$clientArgs = @("$($Cfg.LocalHost):$Port", "-nosound", $Opt.Bot, $Opt.MgrsLog,
+		"-unattended", "-nosplash", "-abslog=`"$Run\client$i.log`"", "-NAME=$($Cfg.BotName)$i")
 	if ($HostStart -and $i -le $Bots) {
 		if ($HostLeave -and $i -eq 1) {
-			$clientArgs += "-geohostleave=$Bots"          # the first host quits once everyone is listed
+			$clientArgs += "$($Opt.HostLeave)=$Bots"       # the first host quits once everyone is listed
 		} elseif ($HostLeave) {
-			$clientArgs += "-geohoststart=$($Bots - 1)"   # whoever inherits the role starts with the rest
+			$clientArgs += "$($Opt.HostStart)=$($Bots - 1)"   # whoever inherits the role starts with the rest
 		} else {
-			$clientArgs += "-geohoststart=$Bots"
+			$clientArgs += "$($Opt.HostStart)=$Bots"
 		}
-		if ($i -eq $Bots) { $clientArgs += "-geostarttry" }
+		if ($i -eq $Bots) { $clientArgs += $Opt.StartTry }
 	}
 	if ($render) {
-		$clientArgs += @("-windowed", "-ResX=1600", "-ResY=900", "-geoshot=25", "-geotiles=http://127.0.0.1:$TilePort/tileset.json")
-		if ($ShotGo) { $clientArgs += "-geogo=$ShotGo" }
-		if ($LobbyShot) { $clientArgs += "-geolobbyshot=$Bots" }
-		if ($HostLeave) { $clientArgs += "-geohostshot" }
+		$clientArgs += @("-windowed", "-ResX=$($Cfg.ShotResX)", "-ResY=$($Cfg.ShotResY)", "$($Opt.Shot)=$($Cfg.ShotAfterSec)",
+			"$($Opt.Tiles)=http://$($Cfg.LocalHost):$TilePort/$($Cfg.TilesetFile)")
+		if ($ShotGo) { $clientArgs += "$($Opt.Go)=$ShotGo" }
+		if ($LobbyShot) { $clientArgs += "$($Opt.LobbyShot)=$Bots" }
+		if ($HostLeave) { $clientArgs += $Opt.HostShot }
 	} else {
 		$clientArgs += "-nullrhi"
 		if ($BotMaxFps -gt 0) { $clientArgs += "-ExecCmds=`"t.MaxFPS $BotMaxFps`"" }
@@ -129,11 +182,11 @@ for ($i = 1; $i -le $total; $i++) {
 	if ($render) {
 		# The rendering client starts slowest (shaders). Wait until it is in the lobby, so its place in the
 		# join order is its place in the start order (the handover test relies on that); at most 90 s.
-		$until = (Get-Date).AddSeconds(90)
+		$until = (Get-Date).AddSeconds($Cfg.RenderLobbyWaitSec)
 		do { Start-Sleep -Seconds 1 } while ((Get-Date) -lt $until -and
-			-not (Select-String -Path "$Run\client$i.log" -Pattern "Lobby screen shown" -Quiet -ErrorAction SilentlyContinue))
+			-not (Select-String -Path "$Run\client$i.log" -Pattern $Cfg.LobbyShownText -Quiet -ErrorAction SilentlyContinue))
 	} else {
-		Start-Sleep -Milliseconds 1500
+		Start-Sleep -Milliseconds $Cfg.ClientStaggerMs
 	}
 }
 "started $($clients.Count) clients"
@@ -153,7 +206,7 @@ if (-not $server.HasExited) {
 	# Server CPU over the measured window, in percent of one core.
 	$mem.server_cpu_pct_of_core = [math]::Round(100 * ($server.TotalProcessorTime.TotalSeconds - $cpu0) / ((Get-Date) - $wall0).TotalSeconds)
 } else {
-	"server exited before the end of the session (exit code $($server.ExitCode)); see server.log"
+	"server exited before the end of the session (exit code $($server.ExitCode)); see $($Cfg.ServerLog)"
 }
 $alive = $clients | Where-Object { -not $_.HasExited }
 if ($alive) {
@@ -168,20 +221,20 @@ $mem.clients_alive = @($alive).Count
 $mem.stopped_for_memory = $stoppedForMemory
 $mem.free_mb_end = Get-FreeMB
 $mem.timeline = $timeline
-$mem | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 "$Run\memory.json"
+$mem | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 "$Run\$($Cfg.MemoryJson)"
 
 foreach ($p in $clients + $server + @($tileServer | Where-Object { $_ })) { if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force } }
-Start-Sleep -Seconds 2
+Start-Sleep -Seconds $Cfg.ShutdownWaitSec
 
 $since = $serverStart
-Get-ChildItem $Logs -Filter "mgrs-*.jsonl" | Where-Object { $_.CreationTime -ge $since } | Copy-Item -Destination $Run
-if ($ClientSaved) { Get-ChildItem (Join-Path $ClientSaved "Logs") -Filter "mgrs-*.jsonl" | Where-Object { $_.CreationTime -ge $since } | Copy-Item -Destination $Run }
-& python -I (Join-Path $PSScriptRoot "compare_mgrs_logs.py") $Run
-$venv = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
-if ((Test-Path $venv) -and (Test-Path (Join-Path (Split-Path $Project) "Saved\Terrain\bake\bake.json"))) {
-	& $venv (Join-Path $PSScriptRoot "terrain\check_session_ground.py") $Run
+Get-ChildItem $Logs -Filter $Cfg.MgrsLogFilter | Where-Object { $_.CreationTime -ge $since } | Copy-Item -Destination $Run
+if ($ClientSaved) { Get-ChildItem (Join-Path $ClientSaved "Logs") -Filter $Cfg.MgrsLogFilter | Where-Object { $_.CreationTime -ge $since } | Copy-Item -Destination $Run }
+& $Cfg.Python -I (Join-Path $PSScriptRoot $Cfg.CompareScript) $Run
+$venv = Join-Path $PSScriptRoot $Cfg.VenvPython
+if ((Test-Path $venv) -and (Test-Path (Join-Path (Split-Path $Project) $Cfg.BakeJson))) {
+	& $venv (Join-Path $PSScriptRoot $Cfg.GroundScript) $Run
 }
-$shots = if ($ClientSaved) { Join-Path $ClientSaved "Screenshots" } else { Join-Path (Split-Path $Project) "Saved\Screenshots" }
+$shots = if ($ClientSaved) { Join-Path $ClientSaved "Screenshots" } else { Join-Path (Split-Path $Project) $Cfg.ScreenshotsDir }
 if ($ShotClient -and (Test-Path $shots)) {
 	Get-ChildItem $shots -Recurse -Filter *.png | Where-Object { $_.LastWriteTime -gt $serverStart } | Copy-Item -Destination $Run
 }

@@ -25,10 +25,22 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
+HOST = "127.0.0.1"
+APP = "main:app"
+ENV_DB = "AREA_SERVER_DB"        # the server's own name for it (area_settings.py)
+REQUEST_TIMEOUT_S = 15
+START_TRIES, START_WAIT_S = 100, 0.1
+STOP_TIMEOUT_S = 10
+SAME_NAME_CREATES = 20           # E-2
+# The contract, written out here rather than imported from the server: the game depends on these texts.
+CODE_NAME_TAKEN = "name_taken"
+CODE_STALE = "stale"
+OK, CREATED, NOT_MODIFIED, NOT_FOUND, CONFLICT, INVALID = 200, 201, 304, 404, 409, 422
+
 
 def free_port() -> int:
     with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
+        s.bind((HOST, 0))
         return s.getsockname()[1]
 
 
@@ -41,7 +53,7 @@ class Client:
         req = urllib.request.Request(self.base + path, data=data, method=method,
                                      headers={"Content-Type": "application/json"} if data else {})
         try:
-            with urllib.request.urlopen(req, timeout=15) as r:
+            with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT_S) as r:
                 raw = r.read()
                 return r.status, (json.loads(raw) if raw else None), raw
         except urllib.error.HTTPError as e:
@@ -72,18 +84,18 @@ def main() -> int:
 
     tmp = tempfile.mkdtemp(prefix="areasrv-")
     port = free_port()
-    env = dict(os.environ, AREA_SERVER_DB=os.path.join(tmp, "areas.db"))
-    server = subprocess.Popen([args.python, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", str(port),
+    env = dict(os.environ, **{ENV_DB: os.path.join(tmp, "areas.db")})
+    server = subprocess.Popen([args.python, "-m", "uvicorn", APP, "--host", HOST, "--port", str(port),
                                "--log-level", "warning"], cwd=HERE, env=env)
-    c = Client(f"http://127.0.0.1:{port}")
+    c = Client(f"http://{HOST}:{port}")
     try:
-        for _ in range(100):
+        for _ in range(START_TRIES):
             try:
-                if c.call("GET", "/health")[0] == 200:
+                if c.call("GET", "/health")[0] == OK:
                     break
             except OSError:
                 pass
-            time.sleep(0.1)
+            time.sleep(START_WAIT_S)
 
         # E-1
         s0, b0, _ = c.call("GET", "/areas")
@@ -98,13 +110,13 @@ def main() -> int:
         s9, _, _ = c.call("GET", f"/areas/{a['id']}")
         s10, b10, _ = c.call("GET", "/areas")
         codes = [s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10]
-        check("E-1", codes == [200, 201, 200, 200, 200, 422, 422, 422, 200, 404, 200]
+        check("E-1", codes == [OK, CREATED, OK, OK, OK, INVALID, INVALID, INVALID, OK, NOT_FOUND, OK]
               and b4["items"][0]["name"] == "테스트 2" and a2["rev"] == 2 and b10["items"] == []
               and b10["list_rev"] == 3, {"codes": codes, "list_rev_end": b10["list_rev"]})
 
         # E-2
         names = ["동시 이름" if i % 3 == 0 else (" 동시 이름 " if i % 3 == 1 else "동시 이름")
-                 for i in range(20)] + ["Same", "SAME", "same "]
+                 for i in range(SAME_NAME_CREATES)] + ["Same", "SAME", "same "]
         statuses = [None] * len(names)
 
         def worker(i):
@@ -115,12 +127,13 @@ def main() -> int:
             t.start()
         for t in threads:
             t.join()
-        ko = [s for s, _ in statuses[:20]]
-        en = [s for s, _ in statuses[20:]]
-        taken = all(b["detail"]["code"] == "name_taken" for s, b in statuses if s == 409)
-        check("E-2", ko.count(201) == 1 and ko.count(409) == 19 and en.count(201) == 1 and en.count(409) == 2
-              and taken, {"korean": {"201": ko.count(201), "409": ko.count(409)},
-                          "latin_case": {"201": en.count(201), "409": en.count(409)}})
+        ko = [s for s, _ in statuses[:SAME_NAME_CREATES]]
+        en = [s for s, _ in statuses[SAME_NAME_CREATES:]]
+        taken = all(b["detail"]["code"] == CODE_NAME_TAKEN for s, b in statuses if s == CONFLICT)
+        check("E-2", ko.count(CREATED) == 1 and ko.count(CONFLICT) == len(ko) - 1
+              and en.count(CREATED) == 1 and en.count(CONFLICT) == len(en) - 1
+              and taken, {"korean": {"201": ko.count(CREATED), "409": ko.count(CONFLICT)},
+                          "latin_case": {"201": en.count(CREATED), "409": en.count(CONFLICT)}})
 
         # E-3
         _, x, _ = c.call("POST", "/areas", area("덮어쓰기"))
@@ -128,19 +141,20 @@ def main() -> int:
         sp, bp, _ = c.call("PATCH", f"/areas/{x['id']}", {"name": "덮어쓰기 B", "rev": x["rev"]})
         sd, bd, _ = c.call("DELETE", f"/areas/{x['id']}?rev={x['rev']}")
         sn, bn, _ = c.call("PATCH", f"/areas/{x['id']}", {"name": "동시 이름", "rev": 2})
-        check("E-3", sp == 409 and bp["detail"]["code"] == "stale" and sd == 409 and bd["detail"]["code"] == "stale"
-              and sn == 409 and bn["detail"]["code"] == "name_taken",
+        check("E-3", sp == CONFLICT and bp["detail"]["code"] == CODE_STALE
+              and sd == CONFLICT and bd["detail"]["code"] == CODE_STALE
+              and sn == CONFLICT and bn["detail"]["code"] == CODE_NAME_TAKEN,
               {"patch_old_rev": sp, "delete_old_rev": sd, "rename_to_taken": sn})
 
         # E-4
         _, cur, _ = c.call("GET", "/areas")
         s304, _, raw304 = c.call("GET", f"/areas?if_rev={cur['list_rev']}")
         sold, bold, _ = c.call("GET", f"/areas?if_rev={cur['list_rev'] - 1}")
-        check("E-4", s304 == 304 and raw304 == b"" and sold == 200 and bold["list_rev"] == cur["list_rev"],
+        check("E-4", s304 == NOT_MODIFIED and raw304 == b"" and sold == OK and bold["list_rev"] == cur["list_rev"],
               {"same_rev": s304, "body_bytes": len(raw304), "older_rev": sold})
     finally:
         server.terminate()
-        server.wait(10)
+        server.wait(STOP_TIMEOUT_S)
 
     print(json.dumps({"pass": ok, "checks": results}, ensure_ascii=False, indent=1))
     return 0 if ok else 1

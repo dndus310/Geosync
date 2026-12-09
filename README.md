@@ -8,16 +8,66 @@
 | --- | --- |
 | `Source/GeoMgrs` | 좌표 변환 모듈. 언리얼 좌표(Cesium과 같은 축: X 동, Y 남, Z 위, cm) ↔ WGS84, UTM, MGRS. GeographicLib 2.7(MIT)을 `ThirdParty`에 넣어 함께 빌드합니다. 서버는 Cesium 없이 이 모듈만으로 MGRS를 계산합니다. |
 | `Source/GeoMgrs/Public/GeoMgrsFix.h` | 복제용 MGRS 구조체. 정수 100비트(약 13바이트)로 보내고, 문자열은 각 클라이언트가 같은 정수로 만듭니다. |
-| `Source/GeoSync50` | 게임 모듈. 로비(`AGeoLobbyGameMode`, `AGeoLobbyGameState`, 대기실 화면 `SGeoLobbyWidget`), 세계 맵(`AGeoWorldGameMode`), `AGeoPlayerState`(방장, 입장 순서, 준비 여부, MGRS), `AGeoPlayerController`(대기실 화면 표시, 콘솔 명령, 테스트 봇), `AGeoCharacter`, `UGeoTerrainSubsystem`(화면이 있는 클라이언트에만 Cesium 타일셋을 만듦). |
+| `Source/GeoSync50` | 게임 모듈. 로비(`AGeoLobbyGameMode`, `AGeoLobbyGameState`, 대기실 화면 `SGeoLobbyWidget`), 세계 맵(`AGeoWorldGameMode`), `AGeoPlayerState`(방장, 입장 순서, 준비 여부, MGRS), `AGeoPlayerController`(콘솔 명령, 서버 요청), `UGeoTestBot`(테스트 봇), `AGeoCharacter`, `UGeoTerrainSubsystem`(화면이 있는 클라이언트에만 Cesium 타일셋을 만듦). 클래스가 나뉜 기준은 아래 "코드 구조". |
 | `Source/GeoSync50Editor` | 에디터 전용 모듈. 구운 하이트맵으로 충돌용 랜드스케이프를 만드는 `UGeoTerrainEditorLibrary`. 게임·서버 빌드에는 들어가지 않습니다. |
 | `Tools/terrain` | 지형 파이프라인(Python, `Tools/.venv`). 공개 데이터 받기, 굽기, 3D Tiles 만들기, 타일 서버, 검증. |
 | `Config/DefaultGame.ini` | 최대 인원 50(엔진 기본 16), 지역 원점(임시: 서울시청 37.5665, 126.9780, 지면 타원체고 52.01 m), 지오이드 높이 23.09 m, 타일 주소, 시작 인원, MGRS 갱신 5 Hz. |
 | `Content/Maps` | `L_Lobby`, `L_Transition`, `L_World`(숨긴 충돌용 랜드스케이프 `Terrain_Collision`, CesiumGeoreference). `Tools/create_maps.py`로 빈 맵을 만들고 `Tools/import_terrain.py`로 지형을 넣습니다. |
 | `Tools/` | 맵 생성, Cesium 좌표 교차 검증, MGRS 기준값 생성, 서버+봇 세션 실행·비교 스크립트. |
-| `Source/GeoSync50` (훈련지역 편집) | `AGeoAreaEditorGameMode`·`AGeoAreaEditorController`(L_AreaEditor), `AGeoAreaEditorPawn`(지구 카메라), `UGeoAreaEditorWidget` 등 위젯의 C++ 부모(동작), `UGeoAreaEditorModel`(목록·초안·이름 검사), `UGeoAreaServerSubsystem`(REST 클라이언트). |
+| `Source/GeoSync50` (훈련지역 편집) | `AGeoAreaEditorGameMode`·`AGeoAreaEditorController`(L_AreaEditor), `AGeoAreaEditorPawn`(지구 카메라), `UGeoAreaEditorWidget` 등 위젯의 C++ 부모(화면), `UGeoAreaCatalog`(목록 동기화·생성·이름 변경·삭제), `UGeoAreaEditorModel`(목록·초안·이름 검사), `UGeoAreaServerSubsystem`(REST 클라이언트). 아래 "코드 구조". |
 | `Design/AreaEditor.dwocanvas.json` | 훈련지역 편집 화면 디자인. `Tools/ui/make_area_editor_design.py`가 쓰고, DwoCanvas가 `/Game/UI/AreaEditor/WBP_*`로 가져옵니다(재임포트 기록은 `DwoCanvas/Records`). |
 | `Tools/AreaServer` | 훈련지역 서버(FastAPI + SQLite, 포트 8090). 자세한 내용은 그 폴더의 README. |
 | `Plugins/CesiumForUnreal` | Cesium for Unreal v2.31.0(UE 5.7용). 1.4 GB라 저장소에 넣지 않습니다. GitHub 릴리스의 `CesiumForUnreal-57-v2.31.0.zip`을 `Plugins/`에 풉니다. |
+
+## 코드 구조
+
+값과 이름은 한곳에만 적고, 클래스는 한 가지 일만 맡고, 서로는 좁은 인터페이스로만 압니다.
+
+**값이 있는 곳**
+
+| 무엇 | 어디 |
+| --- | --- |
+| 주소, 맵, 위젯 클래스, 원점, 시작 인원 | `UGeoSyncSettings` (`DefaultGame.ini`의 `/Script/GeoSync50.GeoSyncSettings`) |
+| 로비·스폰·캐릭터·봇·대기실 화면의 수치와 색 | `UGeoPlaySettings` (`/Script/GeoSync50.GeoPlaySettings`) |
+| 지구 카메라, 사각형 규칙, 이름 길이, 대기 시간, 색·크기, 격자, 카메라 단축키, 사진 층 | `UGeoAreaEditorSettings` (`/Script/GeoSync50.GeoAreaEditorSettings`) |
+| 명령줄 옵션 이름 | 기능별 네임스페이스: `GeoPlayOptions`, `GeoAreaEditorOptions`, `GeoAreaScriptOptions`. 읽는 곳은 `FGeoCommandLine` 하나 |
+| WGS84 상수와 타원체 계산 | `GeoEllipsoid` |
+| 훈련지역 서버의 주소 규칙·JSON 필드 이름·오류 코드 | `GeoAreaServerSubsystem.cpp`의 `GeoAreaRest` |
+| `imagery.json` 키 | `GeoGlobeImagery.cpp`의 `GeoImageryFile`, Python은 `Tools/imagery_tiles.py` |
+| 스크립트가 쓰는 폴더·포트·파일 이름 | `Tools/geosync_paths.py`, 지형은 `Tools/terrain/terrain_common.py`, 서버는 `Tools/AreaServer/area_settings.py` |
+
+기본값은 코드에 있는 그대로이므로 `DefaultGame.ini`에 적지 않아도 이전과 같이 동작합니다. 바꾸려면 프로젝트 설정의 "GeoSync50 - ..." 항목이나 ini에 적습니다.
+
+**훈련지역 편집**
+
+| 클래스 | 맡은 일 |
+| --- | --- |
+| `IGeoAreaRepository` | 훈련지역을 두는 곳(목록, 생성, 이름 변경, 삭제). `UGeoAreaServerSubsystem`이 REST로 구현하고, 결과는 `EGeoAreaError`로 돌려줍니다. |
+| `UGeoAreaCatalog` | 화면 없는 편집기 로직. 목록을 5초마다 맞추고, 연결 상태를 알고, 지금 할 수 있는 일(`FGeoAreaActions`)과 안내 문구를 정합니다. |
+| `UGeoAreaEditorModel` | 서버 항목 + 초안 + 선택 + 입력 중인 이름. |
+| `UGeoAreaEditorWidget` | 화면. 카탈로그가 알려 주는 대로 보여 주고 버튼을 전달합니다. 폰·컨트롤러·서버는 인터페이스로만 압니다. |
+| `FGeoAreaRectangle` | 사각형 규칙. 화면 사각형을 지면에서 재고, 허용 여부와 문구, MGRS 스냅을 정합니다. |
+| `FGeoPointerTool` (`FGeoGrabTool`, `FGeoTurnTool`, `FGeoRectangleTool`) | 마우스 누름~뗌 한 번이 하는 일. 새 동작은 새 도구로 더합니다. |
+| `FGeoGlobeOverlayPainter` | 지구 위에 그리는 것(격자, 영역 테두리, 크기 표시). |
+| `UGeoAreaMarkerLayer` | 마커를 만들고 매 프레임 지면 위치에 둡니다. |
+| `FGeoGlobeCameraRig` | 카메라 상태와 움직임(엔진 객체 없음, ECEF 계산). `AGeoAreaEditorPawn`은 이를 월드에 옮기고 `IGeoGlobeCamera`·`IGeoGlobeProjector`로 내놓습니다. |
+| `UGeoGlobeImagery` | `ImageryLayers` 설정대로 사진 층을 입히고, 일부만 덮는 층을 거리에 따라 켜고 끕니다. |
+| `FGeoAreaEditorScript` | 시험용 명령줄. 옵션 하나가 함수 하나입니다. |
+| `AGeoAreaEditorController` | 위 조각들을 조립하는 한 곳. `IGeoAreaEditorNavigator`(로비로, 지형편집 열기)를 구현합니다. |
+
+**로비·세계**
+
+| 클래스 | 맡은 일 |
+| --- | --- |
+| `FGeoLobbyHostRegistry`, `FGeoLobbyHeadcount` | 입장 순서·방장·방장 넘기기, 인원 세기. |
+| `IGeoLobbyStartRule` (`FGeoAllReadyStartRule`, `FGeoTimeoutStartRule`) | 자동 시작 조건. 새 조건은 새 규칙으로 더합니다. |
+| `EGeoLobbyRefusal`, `GeoLobbyText` | 시작 거절 사유. 서버는 값만 보내고 문장은 클라이언트가 만듭니다. |
+| `FGeoGroundProbe`, `FGeoSpawnGrid`, `FGeoMgrsGroundLocator` | 지면 찾기, 스폰 자리, MGRS 지점의 지면. |
+| `FGeoMgrsFixUpdater`, `FGeoMgrsServerLog`, `FGeoMgrsClientLog` | MGRS 갱신과 JSONL 기록. |
+| `FGeoLobbyScreen`, `FGeoLobbySnapshot` | 대기실 화면을 띄우고 내리기, 화면이 그릴 내용. |
+| `UGeoTestBot`, `FGeoBotTask` | 테스트 봇. 행동 하나가 클래스 하나이고 명령줄 옵션으로 고릅니다. |
+| `UGeoLobbyLinkSubsystem` | 훈련지역 편집으로 나갈 때 돌아올 로비 주소. |
+| `IGeoGlobeOwner` | 지구를 직접 그리는 게임 모드 표시(지형 서브시스템이 그 월드를 건너뜀). |
 
 ## 빌드
 
@@ -94,7 +144,7 @@ URL 옵션: `?StartPlayers=N`(시작 인원), `?MaxPlayers=N`(최대 인원), `?
 - 이름은 목록·패널·마커에 글자마다 함께 바뀌고, 겹치면 패널에 알립니다(대소문자·앞뒤 공백 무시). **생성하기**는 위치가 정해지고 이름에 문제가 없고 훈련지역 서버에 연결돼 있을 때만 켜지며, 꺼져 있으면 패널 아래에 이유(서버에 연결되지 않음, 위치 없음, 이름 문제)를 적습니다. 서버 없이도 초안을 만들고 위치를 그려 둘 수 있고, 서버가 켜지면(5초마다 다시 연결) 바로 생성할 수 있습니다. 생성하기로 서버에 올리면 마커가 진해지고 버튼이 **편집하기**로 바뀝니다. 저장된 항목의 이름은 Enter로 서버에 반영합니다. **삭제**는 확인을 받습니다.
 - **편집하기**는 지형편집레벨(`TerrainEditorMap`, 아직 없음)을 엽니다. 지금은 "아직 준비되지 않았습니다"를 알립니다.
 
-설정(`DefaultGame.ini`): `AreaServerUrl`(명령줄 `-AreaServerUrl=`), `AreaEditorMap`, 위젯 클래스 3개, `TerrainEditorMap`, `AreaEditorImagery`(명령줄 `-geoareaimagery=폴더`). 작성자 이름은 `-geouser=이름`, 없으면 Windows 사용자 이름입니다.
+설정(`DefaultGame.ini`): `UGeoSyncSettings`에 `AreaServerUrl`(명령줄 `-AreaServerUrl=`), `AreaEditorMap`, 위젯 클래스 3개, `TerrainEditorMap`. `UGeoAreaEditorSettings`에 카메라, 사각형 크기(0.5~20 km), 이름 길이(40자, 서버의 `NAME_MAX`와 같아야 함), 목록 갱신 간격, 색, 단축키, 사진 층(`ImageryLayers`: 폴더, 층 이름, 명령줄 옵션, 켜고 끄는 거리)이 있습니다. 작성자 이름은 `-geouser=이름`, 없으면 Windows 사용자 이름입니다.
 
 시험용 명령줄(`L_AreaEditor`): `-geoareacreate=이름,위도,경도`, `-geoarearename=이전|새 이름`, `-geoareadelete=이름`, `-geoareatype=이름|글자`, `-geoareapick=이름`, `-geoareaflyto=위도,경도,km`, `-geoareagrab=dx,dy`(화면 가운데에서 왼쪽 드래그, 잡은 지점이 커서 아래에 남는지 기록), `-geoareasizes`(작은·중간·큰 사각형의 크기 표시를 기록하고 찍음), `-geoareawheel=N`(가운데에서 휠 N칸, 음수는 축소), `-geoareaev=값`(노출 조정), `-geoareaimagery=폴더`, `-geoareadetail=폴더`(지구 사진·상세 사진 폴더), `-geoareacreatedelay=초`, `-geoareaback=초`, `-geoareashot`, `-geoareaquit=초`. 대기실에서는 `-geoopenareaeditor[=초]`.
 
@@ -124,14 +174,23 @@ python -I Tools/make_earth_imagery.py _downloads/bluemarble/world.topo.bathy.200
 
 #### 한반도 상세 사진(국토지리정보원 정사영상 등)
 
-한반도 일부를 더 선명하게 보려면 좌표가 있는 사진(국토지리정보원 정사영상 도엽: `.tif` + `.tfw`, 또는 그것들이 든 `.zip`, GeoTIFF 등)을 `Tools/make_detail_imagery.py`로 잘라 `Content/Imagery/Korea`에 둡니다. 지구 사진 위에 두 번째 층(`Overlay1`)으로, 사진이 덮는 직사각형 안에만 입혀집니다(설정 `AreaEditorDetailImagery`, 명령줄 `-geoareadetail=폴더`). 국토지리정보원 자료는 국토정보플랫폼(map.ngii.go.kr, 로그인 필요)에서 직접 받습니다.
+한반도 일부를 더 선명하게 보려면 좌표가 있는 사진(국토지리정보원 정사영상 도엽: `.tif` + `.tfw`, 또는 그것들이 든 `.zip`, GeoTIFF 등)을 `Tools/make_detail_imagery.py`로 잘라 `Content/Imagery/Korea`에 둡니다. 지구 사진 위에 두 번째 층(`Overlay1`)으로, 사진이 덮는 직사각형 안에만 입혀집니다(설정 `UGeoAreaEditorSettings`의 `ImageryLayers`, 명령줄 `-geoareadetail=폴더`). 국토지리정보원 자료는 국토정보플랫폼(map.ngii.go.kr, 로그인 필요)에서 직접 받습니다.
 
 ```powershell
 # 받은 도엽(.zip 그대로도 됨)을 한 폴더에 모아 둡니다. 좌표계가 없는 파일은 --crs, 없으면 EPSG:5186부터 한국 좌표계를 차례로 맞춰 봅니다.
 Tools/.venv/Scripts/python.exe -I Tools/make_detail_imagery.py Saved/Terrain/ngii_in/ortho --crs EPSG:5186 --res-m 1 --source "국토지리정보원 정사영상 (공공누리 유형 확인)"
 ```
 
-- 타일은 512 px WebP(투명 포함), 사진의 해상도(최소 1 m/px)까지 단계를 만듭니다. 타일이 `--max-tiles`(기본 60,000)보다 많아지면 만들지 않고 알립니다. 넓은 지역이면 `--res-m`을 키웁니다(예: 20 km × 20 km를 1 m로 만들면 0~6단계, 약 5,500장).
+받은 도엽에 `.tfw`가 없고 좌표도 들어 있지 않으면(국토정보플랫폼에서 `.tif`와 메타데이터 `.xml`만 받은 경우) 먼저 `Tools/georef_ngii_sheets.py`로 `.tfw`를 만듭니다. 파일 이름의 도엽 번호(예: `37612028`)에서 1:5,000 도엽의 위치를 구하고, 사진 크기가 그 규칙(도엽 칸 + 사방 50 m, 3 m 단위)과 픽셀까지 맞을 때만 씁니다. 맞지 않는 도엽은 건너뛰고 알립니다. 원본 폴더는 건드리지 않고 `--out` 폴더에 하드 링크와 `.tfw`를 둡니다.
+
+```powershell
+Tools/.venv/Scripts/python.exe -I Tools/georef_ngii_sheets.py "C:\Users\<사용자>\Downloads\정사영상" --out Saved/Terrain/ngii_in/ortho
+Tools/.venv/Scripts/python.exe -I Tools/make_detail_imagery.py Saved/Terrain/ngii_in/ortho --crs EPSG:5186 --res-m 0.25 --source "국토지리정보원 정사영상 2025 (도엽 번호, 공개)"
+```
+
+지금 이 PC의 `Content/Imagery/Korea`는 2025년 25 cm 정사영상 5도엽(37612028, 37612029, 37612038, 37612039, 37612040: 관악산 남쪽~과천·안양, 약 7.0 × 5.9 km)으로 만든 타일 5,461장(131 MB, 0~6단계)입니다.
+
+- 타일은 512 px WebP(투명 포함), 사진의 해상도까지 단계를 만듭니다(`--res-m`을 주지 않으면 최소 1 m/px). 타일이 `--max-tiles`(기본 60,000)보다 많아지면 만들지 않고 알립니다. 넓은 지역이면 `--res-m`을 키웁니다(예: 20 km × 20 km를 1 m로 만들면 0~6단계, 약 5,500장).
 - 상세 사진은 카메라가 그 지역 크기의 약 6배 거리 안으로 들어오면 켜지고 8배 밖으로 나가면 꺼집니다. 멀리서는 사진 전체가 몇 픽셀로 줄어 평균색(가장 작은 밉)이 지구 타일 한 장 크기의 색 사각형으로 번져 보이기 때문입니다.
 - 가장자리에 투명한 여백(2 %)을 둡니다. 여백이 없으면 Cesium이 가장자리 픽셀을 바깥으로 늘여 그립니다.
 - `Content/Imagery/Korea`는 git에서 뺐습니다(`.gitignore`). 국토지리정보원 자료로 만든 파일은 이 PC와 국내 서버에서만 씁니다(해외 저장소에 올리지 않음).

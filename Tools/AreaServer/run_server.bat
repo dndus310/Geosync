@@ -2,19 +2,27 @@
 rem Training area server: creates .venv on first run, then starts uvicorn on port 8090 (override: run_server.bat 9090)
 setlocal
 cd /d "%~dp0"
-set PORT=%1
-if "%PORT%"=="" set PORT=8090
+rem Defaults. The port is also in area_settings.py, Tools\geosync_paths.py and the game's AreaServerUrl.
+set DEFAULT_PORT=8090
+set BIND=0.0.0.0
+set APP=main:app
+set VENV_PYTHON=.venv\Scripts\python.exe
+set WHEELS=wheels
+set REQUIREMENTS=requirements.txt
 
-if not exist ".venv\Scripts\python.exe" (
+set PORT=%1
+if "%PORT%"=="" set PORT=%DEFAULT_PORT%
+
+if not exist "%VENV_PYTHON%" (
     echo [setup] creating .venv
     python -m venv .venv || exit /b 1
     rem Closed network: put wheels from "pip download -r requirements.txt -d wheels" in .\wheels first
-    if exist "wheels" (
-        .venv\Scripts\python.exe -m pip install --no-index --find-links wheels -r requirements.txt || exit /b 1
+    if exist "%WHEELS%" (
+        %VENV_PYTHON% -m pip install --no-index --find-links %WHEELS% -r %REQUIREMENTS% || exit /b 1
     ) else (
-        .venv\Scripts\python.exe -m pip install -r requirements.txt || exit /b 1
+        %VENV_PYTHON% -m pip install -r %REQUIREMENTS% || exit /b 1
     )
 )
 
 echo Swagger UI: http://localhost:%PORT%/docs
-.venv\Scripts\python.exe -m uvicorn main:app --host 0.0.0.0 --port %PORT%
+%VENV_PYTHON% -m uvicorn %APP% --host %BIND% --port %PORT%

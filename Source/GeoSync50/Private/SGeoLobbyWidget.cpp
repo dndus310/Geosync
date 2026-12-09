@@ -2,8 +2,9 @@
 
 #include "Engine/World.h"
 #include "GeoLobbyGameState.h"
+#include "GeoLobbySnapshot.h"
+#include "GeoPlaySettings.h"
 #include "GeoPlayerController.h"
-#include "GeoPlayerState.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
@@ -16,56 +17,51 @@
 
 namespace
 {
-	const FLinearColor PanelColor(0.015f, 0.02f, 0.03f, 0.9f);
-	const FLinearColor RowColor(1.f, 1.f, 1.f, 0.04f);
-	const FLinearColor MuteColor(0.6f, 0.64f, 0.7f);
-	const FLinearColor ReadyColor(0.35f, 0.85f, 0.45f);
-	const FLinearColor HostColor(1.f, 0.78f, 0.3f);
+	const FName RegularFont("Regular");
+	const FName BoldFont("Bold");
+	const FName FillBrush("WhiteBrush");
 
 	FSlateFontInfo Font(int32 Size, bool bBold = false)
 	{
-		return FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", Size);
+		return FCoreStyle::GetDefaultFontStyle(bBold ? BoldFont : RegularFont, Size);
 	}
 
-	struct FRow
+	const FGeoLobbyScreenStyle& ScreenStyle()
 	{
-		int32 Order = 0;
-		FString Name;
-		bool bHost = false;
-		bool bReady = false;
-		bool bMe = false;
-	};
+		return UGeoPlaySettings::Get().LobbyScreen;
+	}
 }
 
 void SGeoLobbyWidget::Construct(const FArguments& InArgs)
 {
 	Owner = InArgs._Owner;
+	const FGeoLobbyScreenStyle& Style = ScreenStyle();
 
 	ChildSlot
 	.HAlign(HAlign_Center)
 	.VAlign(VAlign_Center)
 	[
 		SNew(SBox)
-		.WidthOverride(560.f)
+		.WidthOverride(Style.PanelWidth)
 		[
 			SNew(SBorder)
-			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-			.BorderBackgroundColor(PanelColor)
-			.Padding(FMargin(24.f, 20.f))
+			.BorderImage(FCoreStyle::Get().GetBrush(FillBrush))
+			.BorderBackgroundColor(Style.PanelColor)
+			.Padding(Style.PanelPadding)
 			[
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()
 				[
-					SNew(STextBlock).Text(LOCTEXT("Title", "대기실")).Font(Font(24, true))
+					SNew(STextBlock).Text(LOCTEXT("Title", "대기실")).Font(Font(Style.TitleFontSize, true))
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f, 0.f, 12.f)
+				+ SVerticalBox::Slot().AutoHeight().Padding(Style.HeaderPadding)
 				[
-					SNew(STextBlock).Text_Lambda([this] { return HeaderText; }).Font(Font(13)).ColorAndOpacity(MuteColor)
+					SNew(STextBlock).Text_Lambda([this] { return HeaderText; }).Font(Font(Style.TextFontSize)).ColorAndOpacity(Style.MuteColor)
 				]
 				+ SVerticalBox::Slot().AutoHeight()
 				[
 					SNew(SBox)
-					.MaxDesiredHeight(440.f)
+					.MaxDesiredHeight(Style.ListMaxHeight)
 					[
 						SNew(SScrollBox)
 						+ SScrollBox::Slot()
@@ -74,9 +70,9 @@ void SGeoLobbyWidget::Construct(const FArguments& InArgs)
 						]
 					]
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 14.f, 0.f, 10.f)
+				+ SVerticalBox::Slot().AutoHeight().Padding(Style.HintPadding)
 				[
-					SNew(STextBlock).Text_Lambda([this] { return HintText; }).Font(Font(13)).AutoWrapText(true)
+					SNew(STextBlock).Text_Lambda([this] { return HintText; }).Font(Font(Style.TextFontSize)).AutoWrapText(true)
 				]
 				+ SVerticalBox::Slot().AutoHeight()
 				[
@@ -84,38 +80,38 @@ void SGeoLobbyWidget::Construct(const FArguments& InArgs)
 					+ SHorizontalBox::Slot().AutoWidth()
 					[
 						SNew(SButton)
-						.ContentPadding(FMargin(18.f, 8.f))
+						.ContentPadding(Style.ButtonPadding)
 						.IsEnabled_Lambda([this] { return !bStarting; })
 						.ToolTipText(LOCTEXT("AreaEditorTip", "대기실을 나가 훈련지역 목록을 보고 새 훈련지역을 만듭니다. 돌아오면 대기실에 다시 접속합니다."))
 						.OnClicked(this, &SGeoLobbyWidget::OnAreaEditorClicked)
 						[
-							SNew(STextBlock).Text(LOCTEXT("AreaEditor", "훈련지역 편집")).Font(Font(14, true))
+							SNew(STextBlock).Text(LOCTEXT("AreaEditor", "훈련지역 편집")).Font(Font(Style.NameFontSize, true))
 						]
 					]
 					+ SHorizontalBox::Slot().FillWidth(1.f)
 					[
 						SNullWidget::NullWidget
 					]
-					+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 8.f, 0.f)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, Style.ButtonGap, 0.f)
 					[
 						SNew(SButton)
-						.ContentPadding(FMargin(18.f, 8.f))
+						.ContentPadding(Style.ButtonPadding)
 						.IsEnabled_Lambda([this] { return !bStarting; })
 						.OnClicked(this, &SGeoLobbyWidget::OnReadyClicked)
 						[
-							SNew(STextBlock).Text_Lambda([this] { return ReadyButtonText; }).Font(Font(14, true))
+							SNew(STextBlock).Text_Lambda([this] { return ReadyButtonText; }).Font(Font(Style.NameFontSize, true))
 						]
 					]
 					+ SHorizontalBox::Slot().AutoWidth()
 					[
 						SNew(SButton)
-						.ContentPadding(FMargin(22.f, 8.f))
+						.ContentPadding(Style.StartButtonPadding)
 						.Visibility_Lambda([this] { return bIsHost ? EVisibility::Visible : EVisibility::Collapsed; })
 						.IsEnabled_Lambda([this] { return bIsHost && !bStarting; })
 						.ToolTipText(LOCTEXT("StartTip", "대기 중인 모든 플레이어가 함께 필드로 이동합니다. (콘솔: GeoStart)"))
 						.OnClicked(this, &SGeoLobbyWidget::OnStartClicked)
 						[
-							SNew(STextBlock).Text(LOCTEXT("Start", "시작")).Font(Font(14, true))
+							SNew(STextBlock).Text(LOCTEXT("Start", "시작")).Font(Font(Style.NameFontSize, true))
 						]
 					]
 				]
@@ -125,69 +121,48 @@ void SGeoLobbyWidget::Construct(const FArguments& InArgs)
 
 	HeaderText = LOCTEXT("Connecting", "서버 정보를 받는 중…");
 	ReadyButtonText = LOCTEXT("Ready", "준비");
-	RegisterActiveTimer(0.25f, FWidgetActiveTimerDelegate::CreateSP(this, &SGeoLobbyWidget::Refresh));
+	RegisterActiveTimer(Style.RefreshSeconds, FWidgetActiveTimerDelegate::CreateSP(this, &SGeoLobbyWidget::Refresh));
 }
 
 EActiveTimerReturnType SGeoLobbyWidget::Refresh(double InCurrentTime, float InDeltaTime)
 {
 	AGeoPlayerController* PC = Owner.Get();
 	UWorld* World = PC ? PC->GetWorld() : nullptr;
-	const AGeoLobbyGameState* Lobby = World ? World->GetGameState<AGeoLobbyGameState>() : nullptr;
-	if (!Lobby)
+	const AGeoLobbyGameState* LobbyState = World ? World->GetGameState<AGeoLobbyGameState>() : nullptr;
+	if (!LobbyState)
 	{
 		return EActiveTimerReturnType::Continue;
 	}
-	const APlayerState* MyState = PC->PlayerState;
-
-	TArray<FRow> List;
-	FString HostName;
-	int32 ReadyCount = 0;
-	bool bMeReady = false;
-	for (APlayerState* PS : Lobby->PlayerArray)
+	const FGeoLobbySnapshot Lobby = FGeoLobbySnapshot::Read(*LobbyState, PC->PlayerState);
+	ListedCount = Lobby.Rows.Num();
+	bStarting = Lobby.bStarting;
+	if (Lobby.bFoundMe)
 	{
-		const AGeoPlayerState* GPS = Cast<AGeoPlayerState>(PS);
-		if (!GPS)
-		{
-			continue;
-		}
-		FRow& Row = List.AddDefaulted_GetRef();
-		Row.Order = GPS->GetJoinOrder();
-		Row.Name = GPS->GetPlayerName();
-		Row.bHost = GPS->IsHost();
-		Row.bReady = GPS->IsReady();
-		Row.bMe = GPS == MyState;
-		ReadyCount += Row.bReady ? 1 : 0;
-		if (Row.bHost)
-		{
-			HostName = Row.Name;
-		}
-		if (Row.bMe)
-		{
-			bIsHost = Row.bHost;
-			bMeReady = Row.bReady;
-		}
+		bIsHost = Lobby.bMeHost;
 	}
-	// Join order is the same on every client (PlayerArray order is not); not-yet-numbered players go last.
-	List.Sort([](const FRow& A, const FRow& B)
-	{
-		const int32 OA = A.Order > 0 ? A.Order : MAX_int32;
-		const int32 OB = B.Order > 0 ? B.Order : MAX_int32;
-		return OA != OB ? OA < OB : A.Name < B.Name;
-	});
-	ListedCount = List.Num();
-	bStarting = Lobby->IsStarting();
+	ShowTexts(Lobby, PC->GetLobbyMessage());
 
+	const FString Signature = Lobby.RowsSignature();
+	if (Signature != LastSignature)
+	{
+		LastSignature = Signature;
+		RebuildRows(Lobby);
+	}
+	return EActiveTimerReturnType::Continue;
+}
+
+void SGeoLobbyWidget::ShowTexts(const FGeoLobbySnapshot& Lobby, const FText& ServerMessage)
+{
 	HeaderText = FText::Format(LOCTEXT("Header", "접속 {0} / {1}명 · 준비 {2}명 · {3}명이 모두 준비하면 자동으로 시작"),
-		List.Num(), Lobby->GetMaxPlayers(), ReadyCount, Lobby->GetPlayersToStart());
-	ReadyButtonText = bMeReady ? LOCTEXT("Unready", "준비 취소") : LOCTEXT("Ready", "준비");
-	const FString& Message = PC->GetLobbyMessage();
+		Lobby.Rows.Num(), Lobby.MaxPlayers, Lobby.ReadyCount, Lobby.PlayersToStart);
+	ReadyButtonText = Lobby.bMeReady ? LOCTEXT("Unready", "준비 취소") : LOCTEXT("Ready", "준비");
 	if (bStarting)
 	{
 		HintText = LOCTEXT("Starting", "필드로 이동하는 중…");
 	}
-	else if (!Message.IsEmpty())
+	else if (!ServerMessage.IsEmpty())
 	{
-		HintText = FText::FromString(Message);
+		HintText = ServerMessage;
 	}
 	else if (bIsHost)
 	{
@@ -195,68 +170,64 @@ EActiveTimerReturnType SGeoLobbyWidget::Refresh(double InCurrentTime, float InDe
 	}
 	else
 	{
-		HintText = HostName.IsEmpty()
+		HintText = Lobby.HostName.IsEmpty()
 			? LOCTEXT("NoHost", "방장을 정하는 중…")
-			: FText::Format(LOCTEXT("GuestHint", "방장({0})이 시작하면 필드로 이동합니다."), FText::FromString(HostName));
+			: FText::Format(LOCTEXT("GuestHint", "방장({0})이 시작하면 필드로 이동합니다."), FText::FromString(Lobby.HostName));
 	}
+}
 
-	FString Signature;
-	for (const FRow& Row : List)
-	{
-		Signature += FString::Printf(TEXT("%d|%s|%d|%d|%d;"), Row.Order, *Row.Name, Row.bHost, Row.bReady, Row.bMe);
-	}
-	if (Signature == LastSignature)
-	{
-		return EActiveTimerReturnType::Continue;
-	}
-	LastSignature = Signature;
-
+void SGeoLobbyWidget::RebuildRows(const FGeoLobbySnapshot& Lobby)
+{
+	const FGeoLobbyScreenStyle& Style = ScreenStyle();
 	Rows->ClearChildren();
-	for (int32 i = 0; i < List.Num(); ++i)
+	for (int32 Index = 0; Index < Lobby.Rows.Num(); ++Index)
 	{
-		const FRow& Row = List[i];
-		const FText Name = Row.bMe ? FText::Format(LOCTEXT("Me", "{0} (나)"), FText::FromString(Row.Name)) : FText::FromString(Row.Name);
-		Rows->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 2.f)
+		Rows->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, Style.RowGap)
 		[
-			SNew(SBorder)
-			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-			.BorderBackgroundColor(RowColor)
-			.Padding(FMargin(10.f, 6.f))
+			MakeRow(Lobby.Rows[Index], Index + 1, Style)
+		];
+	}
+}
+
+TSharedRef<SWidget> SGeoLobbyWidget::MakeRow(const FGeoLobbyRow& Row, int32 Number, const FGeoLobbyScreenStyle& Style) const
+{
+	const FText Name = Row.bMe ? FText::Format(LOCTEXT("Me", "{0} (나)"), FText::FromString(Row.Name)) : FText::FromString(Row.Name);
+	return SNew(SBorder)
+		.BorderImage(FCoreStyle::Get().GetBrush(FillBrush))
+		.BorderBackgroundColor(Style.RowColor)
+		.Padding(Style.RowPadding)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				SNew(SBox).WidthOverride(Style.OrderColumnWidth)
 				[
-					SNew(SBox).WidthOverride(36.f)
-					[
-						SNew(STextBlock).Text(FText::AsNumber(i + 1)).Font(Font(13)).ColorAndOpacity(MuteColor)
-					]
+					SNew(STextBlock).Text(FText::AsNumber(Number)).Font(Font(Style.TextFontSize)).ColorAndOpacity(Style.MuteColor)
 				]
-				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
-				[
-					SNew(STextBlock).Text(Name).Font(Font(14, Row.bMe))
-				]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.f, 0.f)
+			]
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+			[
+				SNew(STextBlock).Text(Name).Font(Font(Style.NameFontSize, Row.bMe))
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(Style.ButtonGap, 0.f)
+			[
+				SNew(STextBlock)
+				.Text(LOCTEXT("Host", "방장"))
+				.Font(Font(Style.TextFontSize, true))
+				.ColorAndOpacity(Style.HostColor)
+				.Visibility(Row.bHost ? EVisibility::Visible : EVisibility::Hidden)
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				SNew(SBox).WidthOverride(Style.StateColumnWidth).HAlign(HAlign_Right)
 				[
 					SNew(STextBlock)
-					.Text(LOCTEXT("Host", "방장"))
-					.Font(Font(13, true))
-					.ColorAndOpacity(HostColor)
-					.Visibility(Row.bHost ? EVisibility::Visible : EVisibility::Hidden)
-				]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-				[
-					SNew(SBox).WidthOverride(48.f).HAlign(HAlign_Right)
-					[
-						SNew(STextBlock)
-						.Text(Row.bReady ? LOCTEXT("RowReady", "준비") : LOCTEXT("RowWaiting", "대기"))
-						.Font(Font(13, Row.bReady))
-						.ColorAndOpacity(Row.bReady ? ReadyColor : MuteColor)
-					]
+					.Text(Row.bReady ? LOCTEXT("RowReady", "준비") : LOCTEXT("RowWaiting", "대기"))
+					.Font(Font(Style.TextFontSize, Row.bReady))
+					.ColorAndOpacity(Row.bReady ? Style.ReadyColor : Style.MuteColor)
 				]
 			]
 		];
-	}
-	return EActiveTimerReturnType::Continue;
 }
 
 FReply SGeoLobbyWidget::OnReadyClicked()

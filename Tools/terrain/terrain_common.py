@@ -5,34 +5,78 @@ Frame: the Unreal frame is Cesium's frame at the region origin (see Source/GeoMg
   (OriginLatitude, OriginLongitude, OriginHeight) from Config/DefaultGame.ini.
 """
 
-import configparser
 import json
 import math
 import os
+import sys
 
 import numpy as np
 
-PROJECT_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-TERRAIN_DIR = os.path.join(PROJECT_DIR, "Saved", "Terrain")
-GAME_INI = os.path.join(PROJECT_DIR, "Config", "DefaultGame.ini")
-SETTINGS_SECTION = "/Script/GeoSync50.GeoSyncSettings"
+sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
+import geosync_paths as gp  # noqa: E402
 
+PROJECT_DIR = gp.PROJECT_DIR
+TERRAIN_DIR = gp.TERRAIN_DIR
+GAME_INI = gp.GAME_INI
+SETTINGS_SECTION = gp.SETTINGS_SECTION
+
+# Folders under Saved/Terrain and the files the pipeline passes along.
+SRC_DIR = os.path.join(TERRAIN_DIR, "src")            # fetch_public.py: the stand-in DEM and geoid
+BAKE_DIR = gp.project_path(*gp.BAKE_PARTS)            # bake_terrain.py
+TILES_DIR = os.path.join(TERRAIN_DIR, "tiles")        # make_tiles.py
+NGII_IN_DIR = os.path.join(TERRAIN_DIR, "ngii_in")    # NGII downloads, as they come
+NGII_DIR = os.path.join(TERRAIN_DIR, "ngii")          # prepare_ngii.py
+COPERNICUS_DEM = os.path.join(SRC_DIR, "copernicus_glo30.tif")
+EGM2008_GEOID = os.path.join(SRC_DIR, "egm2008.tif")
+ATTRIBUTION_TXT = "ATTRIBUTION.txt"
+
+BAKE_JSON = gp.BAKE_JSON
+SURFACE_FILE = gp.BAKE_SURFACE_FILE
+HEIGHTMAP_FILE = gp.BAKE_HEIGHTMAP_FILE
+LAT_FILE = gp.BAKE_LAT_FILE
+LON_FILE = gp.BAKE_LON_FILE
+TILESET_JSON = "tileset.json"
+TILE_CONTENT_DIR = "tiles"         # the .glb files, next to tileset.json
+VERIFY_JSON = "verify.json"
+
+# A tile is TILE_QUADS x TILE_QUADS grid squares (TILE_QUADS + 1 vertices a side) at every level; it equals a
+# Landscape section, so a bake that fits the Landscape (a multiple of 126 quads) also fits the tile quadtree.
+TILE_QUADS = 63
+
+# glTF binary container (the .glb header and its two chunks)
+GLB_MAGIC = 0x46546C67
+GLB_VERSION = 2
+GLB_CHUNK_JSON = 0x4E4F534A
+GLB_CHUNK_BIN = 0x004E4942
+
+CM_PER_M = 100.0
+EPSG_WGS84 = 4326            # lon/lat
+EPSG_WGS84_3D = "EPSG:4979"  # lon/lat/ellipsoidal height
+EPSG_WGS84_ECEF = "EPSG:4978"
+NODATA = -32767.0            # in the DEM and geoid files the pipeline writes
+
+# Korea, for files that carry no coordinate system: the systems NGII products come in, most likely first, and the
+# lon/lat box a sheet must land in (west, south, east, north).
+KOREAN_CRS_CANDIDATES = ("EPSG:5186", "EPSG:5179", "EPSG:5181", "EPSG:5174", "EPSG:5185", "EPSG:5187", "EPSG:5188",
+                         "EPSG:32652", "EPSG:4326")
+KOREA_LONLAT_BOX = (124.0, 33.0, 132.0, 39.6)
+
+# WGS84 ellipsoid
 A = 6378137.0
 F = 1.0 / 298.257223563
 E2 = F * (2.0 - F)
+ECEF_TO_GEODETIC_ITERATIONS = 5
 
 
 def read_settings():
-    cfg = configparser.ConfigParser(strict=False, interpolation=None)
-    cfg.optionxform = str
-    cfg.read(GAME_INI, encoding="utf-8-sig")
-    sec = cfg[SETTINGS_SECTION]
+    sec = gp.read_settings_section(GAME_INI)
+    lat, lon, h = gp.read_origin(sec)
     return {
-        "lat": float(sec["OriginLatitude"]),
-        "lon": float(sec["OriginLongitude"]),
-        "h": float(sec["OriginHeight"]),
-        "half_m": float(sec["RegionHalfSizeM"]),
-        "geoid_m": float(sec.get("GeoidUndulationM", "0")),
+        "lat": lat,
+        "lon": lon,
+        "h": h,
+        "half_m": float(sec[gp.KEY_REGION_HALF_SIZE_M]),
+        "geoid_m": float(sec.get(gp.KEY_GEOID_UNDULATION_M, "0")),
     }
 
 
@@ -71,7 +115,7 @@ def ecef_to_geodetic(p):
     lon = np.arctan2(y, x)
     r = np.hypot(x, y)
     lat = np.arctan2(z, r * (1.0 - E2))
-    for _ in range(5):
+    for _ in range(ECEF_TO_GEODETIC_ITERATIONS):
         sl = np.sin(lat)
         n = A / np.sqrt(1.0 - E2 * sl * sl)
         h = r / np.cos(lat) - n
@@ -103,14 +147,14 @@ class Frame:
         return (p - self.o) @ self.r.T
 
     def unreal_to_ecef(self, ue_cm):
-        e = ue_cm[..., 0] / 100.0
-        n = -ue_cm[..., 1] / 100.0
-        u = ue_cm[..., 2] / 100.0
+        e = ue_cm[..., 0] / CM_PER_M
+        n = -ue_cm[..., 1] / CM_PER_M
+        u = ue_cm[..., 2] / CM_PER_M
         return self.enu_to_ecef(np.stack([e, n, u], axis=-1))
 
     def ecef_to_unreal(self, p):
         enu = self.ecef_to_enu(p)
-        return np.stack([enu[..., 0] * 100.0, -enu[..., 1] * 100.0, enu[..., 2] * 100.0], axis=-1)
+        return np.stack([enu[..., 0] * CM_PER_M, -enu[..., 1] * CM_PER_M, enu[..., 2] * CM_PER_M], axis=-1)
 
     def unreal_to_geodetic(self, ue_cm):
         return ecef_to_geodetic(self.unreal_to_ecef(ue_cm))
@@ -124,13 +168,16 @@ def frame_from_settings(settings=None):
     return Frame(s["lat"], s["lon"], s["h"])
 
 
+REGION_BOUNDS_STEPS = 9  # points per side: the box of a square on the tangent plane bulges between its corners
+
+
 def region_bounds_deg(frame, half_m, margin_m=0.0):
     """Lon/lat box that contains the square region (plus margin) at ground level."""
     k = half_m + margin_m
     corners = []
-    for e in np.linspace(-k, k, 9):
-        for n in np.linspace(-k, k, 9):
-            corners.append([e * 100.0, -n * 100.0, 0.0])
+    for e in np.linspace(-k, k, REGION_BOUNDS_STEPS):
+        for n in np.linspace(-k, k, REGION_BOUNDS_STEPS):
+            corners.append([e * CM_PER_M, -n * CM_PER_M, 0.0])
     lat, lon, _ = frame.unreal_to_geodetic(np.array(corners))
     return float(lon.min()), float(lat.min()), float(lon.max()), float(lat.max())
 
@@ -151,7 +198,7 @@ class RasterSampler:
             self.path = path
             self.res = ds.res
             self.units = ds.units[band - 1] if ds.units else None
-        self.to_src = Transformer.from_crs(CRS.from_epsg(4326), CRS.from_user_input(self.crs.to_wkt()), always_xy=True)
+        self.to_src = Transformer.from_crs(CRS.from_epsg(EPSG_WGS84), CRS.from_user_input(self.crs.to_wkt()), always_xy=True)
 
     def sample(self, lon, lat):
         x, y = self.to_src.transform(lon, lat)
@@ -171,6 +218,30 @@ class RasterSampler:
         v = (d[r0c, c0c] * (1 - fc) * (1 - fr) + d[r0c, c0c + 1] * fc * (1 - fr)
              + d[r0c + 1, c0c] * (1 - fc) * fr + d[r0c + 1, c0c + 1] * fc * fr)
         return np.where(ok, v, np.nan)
+
+
+def region_grid_geodetic(frame, half_m, steps):
+    """(lat, lon) of a steps x steps grid over the square region at Unreal Z = 0, rows south to north."""
+    k = np.linspace(-half_m, half_m, steps)
+    e, n = np.meshgrid(k, k)
+    lat, lon, _ = frame.unreal_to_geodetic(np.stack([e.ravel() * CM_PER_M, -n.ravel() * CM_PER_M, np.zeros(e.size)], -1))
+    return lat, lon
+
+
+def load_bake_info(bake_dir):
+    return load_json(os.path.join(bake_dir, BAKE_JSON))
+
+
+def load_bake_surface(bake_dir, info, dtype=np.float64):
+    """The baked Unreal Z (cm) per grid vertex as [row, col], rows going south."""
+    n = info["grid"]["verts"]
+    return np.fromfile(os.path.join(bake_dir, SURFACE_FILE), dtype=np.float32).astype(dtype).reshape(n, n)
+
+
+def load_bake_lat_lon(bake_dir, info):
+    n = info["grid"]["verts"]
+    return (np.fromfile(os.path.join(bake_dir, LAT_FILE)).reshape(n, n),
+            np.fromfile(os.path.join(bake_dir, LON_FILE)).reshape(n, n))
 
 
 def save_json(path, obj):

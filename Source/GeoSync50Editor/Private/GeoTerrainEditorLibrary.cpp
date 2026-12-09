@@ -9,6 +9,50 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogGeoTerrain, Log, All);
 
+namespace
+{
+	/** .r16: unsigned 16-bit heights, little-endian, row by row. */
+	constexpr int32 BytesPerHeight = 2;
+
+	/** A landscape needs a whole number of components: (Verts - 1) quads split into components of QuadsPerComponent. */
+	bool FitsComponents(int32 Verts, int32 QuadsPerComponent)
+	{
+		return Verts >= 2 && QuadsPerComponent > 0 && (Verts - 1) % QuadsPerComponent == 0;
+	}
+
+	/** Verts x Verts heights from a .r16 file; false when the file is missing or of another size. */
+	bool ReadHeights(const FString& Path, int32 Verts, TArray<uint16>& Out)
+	{
+		TArray<uint8> Bytes;
+		if (!FFileHelper::LoadFileToArray(Bytes, *Path) || Bytes.Num() != Verts * Verts * BytesPerHeight)
+		{
+			return false;
+		}
+		Out.SetNumUninitialized(Verts * Verts);
+		for (int32 Index = 0; Index < Out.Num(); ++Index)
+		{
+			const uint8* Sample = &Bytes[Index * BytesPerHeight];
+			Out[Index] = static_cast<uint16>(Sample[0] | (Sample[1] << 8));
+		}
+		return true;
+	}
+
+	/** One edit layer holding the heights, no material layers. */
+	void ImportInto(ALandscape* Landscape, TArray<uint16>&& Heights, int32 Verts, int32 QuadsPerSection, int32 SectionsPerComponent, const FString& SourcePath)
+	{
+		TMap<FGuid, TArray<uint16>> HeightPerLayer;
+		HeightPerLayer.Add(FGuid(), MoveTemp(Heights));
+		TMap<FGuid, TArray<FLandscapeImportLayerInfo>> MaterialLayersPerLayer;
+		MaterialLayersPerLayer.Add(FGuid(), TArray<FLandscapeImportLayerInfo>());
+		Landscape->Import(FGuid::NewGuid(), 0, 0, Verts - 1, Verts - 1, SectionsPerComponent, QuadsPerSection, HeightPerLayer,
+			*SourcePath, MaterialLayersPerLayer, ELandscapeImportAlphamapType::Additive, TArrayView<const FLandscapeLayer>());
+		if (ULandscapeInfo* Info = Landscape->GetLandscapeInfo())
+		{
+			Info->UpdateLayerInfoMap(Landscape);
+		}
+	}
+}
+
 ALandscape* UGeoTerrainEditorLibrary::ImportHeightfield(const FString& HeightmapR16Path, int32 Verts, int32 QuadsPerSection,
 	int32 SectionsPerComponent, FVector Location, FVector Scale, const FString& Label)
 {
@@ -19,39 +63,21 @@ ALandscape* UGeoTerrainEditorLibrary::ImportHeightfield(const FString& Heightmap
 		return nullptr;
 	}
 	const int32 QuadsPerComponent = QuadsPerSection * SectionsPerComponent;
-	if (Verts < 2 || QuadsPerComponent <= 0 || (Verts - 1) % QuadsPerComponent != 0)
+	if (!FitsComponents(Verts, QuadsPerComponent))
 	{
 		UE_LOG(LogGeoTerrain, Error, TEXT("ImportHeightfield: %d verts is not a whole number of %d-quad components"), Verts, QuadsPerComponent);
 		return nullptr;
 	}
-	TArray<uint8> Bytes;
-	if (!FFileHelper::LoadFileToArray(Bytes, *HeightmapR16Path) || Bytes.Num() != Verts * Verts * 2)
+	TArray<uint16> Heights;
+	if (!ReadHeights(HeightmapR16Path, Verts, Heights))
 	{
 		UE_LOG(LogGeoTerrain, Error, TEXT("ImportHeightfield: %s is missing or not %d x %d uint16"), *HeightmapR16Path, Verts, Verts);
 		return nullptr;
 	}
-	TArray<uint16> Heights;
-	Heights.SetNumUninitialized(Verts * Verts);
-	for (int32 k = 0; k < Heights.Num(); ++k)
-	{
-		Heights[k] = static_cast<uint16>(Bytes[2 * k] | (Bytes[2 * k + 1] << 8));
-	}
 
 	ALandscape* Landscape = World->SpawnActor<ALandscape>(Location, FRotator::ZeroRotator);
 	Landscape->SetActorRelativeScale3D(Scale);
-
-	TMap<FGuid, TArray<uint16>> HeightPerLayer;
-	HeightPerLayer.Add(FGuid(), MoveTemp(Heights));
-	TMap<FGuid, TArray<FLandscapeImportLayerInfo>> MaterialLayersPerLayer;
-	MaterialLayersPerLayer.Add(FGuid(), TArray<FLandscapeImportLayerInfo>());
-
-	Landscape->Import(FGuid::NewGuid(), 0, 0, Verts - 1, Verts - 1, SectionsPerComponent, QuadsPerSection, HeightPerLayer,
-		*HeightmapR16Path, MaterialLayersPerLayer, ELandscapeImportAlphamapType::Additive, TArrayView<const FLandscapeLayer>());
-
-	if (ULandscapeInfo* Info = Landscape->GetLandscapeInfo())
-	{
-		Info->UpdateLayerInfoMap(Landscape);
-	}
+	ImportInto(Landscape, MoveTemp(Heights), Verts, QuadsPerSection, SectionsPerComponent, HeightmapR16Path);
 	if (!Label.IsEmpty())
 	{
 		Landscape->SetActorLabel(Label);

@@ -1,6 +1,14 @@
 #include "GeoAreaEditorModel.h"
 
+#include "GeoAreaEditorSettings.h"
+
 #define LOCTEXT_NAMESPACE "GeoAreaEditor"
+
+namespace
+{
+	/** Keys of drafts start with this: never a server id (those are not of this form). */
+	const TCHAR* const DraftKeyPrefix = TEXT("draft-");
+}
 
 int32 UGeoAreaEditorModel::IndexOf(const FString& Key) const
 {
@@ -59,10 +67,7 @@ TArray<FString> UGeoAreaEditorModel::ApplyServerList(int32 NewListRev, const TAr
 	}
 	Items = MoveTemp(Next);
 	ListRev = NewListRev;
-	if (Removed.Contains(SelectedKey))
-	{
-		// The panel shows "deleted by someone else"; the key stays selected until the user moves on.
-	}
+	// A removed item that was selected stays selected: the panel says it was deleted until the user moves on.
 	OnChanged.Broadcast(EGeoAreaChange::List, FString());
 	return Removed;
 }
@@ -71,7 +76,7 @@ FString UGeoAreaEditorModel::DefaultName() const
 {
 	for (int32 N = 1;; ++N)
 	{
-		const FString Candidate = FString::Printf(TEXT("새 훈련지역 %d"), N);
+		const FString Candidate = FText::Format(LOCTEXT("DraftName", "새 훈련지역 {0}"), FText::AsNumber(N, &FNumberFormattingOptions::DefaultNoGrouping())).ToString();
 		const FString CandidateKey = FGeoTrainingArea::NameKey(Candidate);
 		const bool bUsed = Items.ContainsByPredicate([this, &CandidateKey](const FGeoTrainingArea& A)
 		{
@@ -88,7 +93,7 @@ FString UGeoAreaEditorModel::AddDraft(const FString& Author, const FString& Toda
 {
 	FGeoTrainingArea Draft;
 	Draft.bDraft = true;
-	Draft.LocalId = FString::Printf(TEXT("draft-%d"), NextDraft++);
+	Draft.LocalId = FString::Printf(TEXT("%s%d"), DraftKeyPrefix, NextDraft++);
 	Draft.Name = DefaultName();
 	Draft.Author = Author;
 	Draft.CreatedAt = Today;
@@ -99,22 +104,14 @@ FString UGeoAreaEditorModel::AddDraft(const FString& Author, const FString& Toda
 	return Draft.LocalId;
 }
 
-void UGeoAreaEditorModel::SetDraftLocation(const FString& Key, double Lat, double Lon, const FString& Mgrs, double South, double West, double North, double East)
+void UGeoAreaEditorModel::SetDraftLocation(const FString& Key, const FGeoAreaPlacement& Placement)
 {
 	const int32 Index = IndexOf(Key);
 	if (Index == INDEX_NONE || !Items[Index].bDraft)
 	{
 		return;
 	}
-	FGeoTrainingArea& A = Items[Index];
-	A.CenterLat = Lat;
-	A.CenterLon = Lon;
-	A.Mgrs = Mgrs;
-	A.South = South;
-	A.West = West;
-	A.North = North;
-	A.East = East;
-	A.bHasLocation = true;
+	Items[Index].Place(Placement);
 	OnChanged.Broadcast(EGeoAreaChange::Location, Key);
 }
 
@@ -203,9 +200,10 @@ FText UGeoAreaEditorModel::ValidateName(const FString& Key, const FString& Name)
 	{
 		return LOCTEXT("NameEmpty", "이름을 입력해 주세요.");
 	}
-	if (Trimmed.Len() > FGeoTrainingArea::NameMaxChars)
+	const int32 MaxChars = UGeoAreaEditorSettings::Get().Naming.MaxChars;
+	if (Trimmed.Len() > MaxChars)
 	{
-		return FText::Format(LOCTEXT("NameLong", "{0}자까지 입력할 수 있습니다."), FGeoTrainingArea::NameMaxChars);
+		return FText::Format(LOCTEXT("NameLong", "{0}자까지 입력할 수 있습니다."), MaxChars);
 	}
 	const FString NameKey = FGeoTrainingArea::NameKey(Trimmed);
 	for (const FGeoTrainingArea& A : Items)

@@ -14,6 +14,8 @@ class GEOSYNC50_API AGeoLobbyGameState : public AGameStateBase
 	GENERATED_BODY()
 
 public:
+	AGeoLobbyGameState();
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	int32 GetMaxPlayers() const { return MaxPlayers; }
@@ -26,11 +28,12 @@ public:
 	void SetStarting();
 
 protected:
+	// Until the server's rules arrive: the configured limits (set in the constructor).
 	UPROPERTY(Replicated)
-	int32 MaxPlayers = 50;
+	int32 MaxPlayers = 0;
 
 	UPROPERTY(Replicated)
-	int32 PlayersToStart = 50;
+	int32 PlayersToStart = 0;
 
 	UPROPERTY(Replicated)
 	bool bStarting = false;

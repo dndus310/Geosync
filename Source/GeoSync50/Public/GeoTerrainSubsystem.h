@@ -11,7 +11,8 @@
  *   loading during map load, and Cesium's shared request cache then crashes processes that open it at once.)
  * - Rendering clients: spawns one Cesium3DTileset from UGeoSyncSettings::TerrainTilesetUrl (or -geotiles=<url>)
  *   on the map's georeference, without physics meshes, so the Landscape stays the only ground collision.
- *   -geotileslog turns on Cesium's tile selection statistics in the log.
+ *   -geotileslog turns on Cesium's tile selection statistics in the log (option names: GeoPlayOptions).
+ * Worlds whose game mode implements IGeoGlobeOwner (it draws the earth itself) are left alone.
  */
 UCLASS()
 class GEOSYNC50_API UGeoTerrainSubsystem : public UWorldSubsystem

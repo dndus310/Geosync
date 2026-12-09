@@ -1,28 +1,13 @@
 #include "GeoPlayerState.h"
 
+#include "GeoMgrsTracking.h"
+#include "GeoPlaySettings.h"
 #include "GeoSyncLog.h"
-#include "HAL/PlatformProcess.h"
-#include "Misc/CommandLine.h"
-#include "Misc/FileHelper.h"
-#include "Misc/Paths.h"
 #include "Net/UnrealNetwork.h"
-
-namespace
-{
-	/** Clients started with -geomgrslog append every received fix to Saved/Logs/mgrs-client-<pid>.jsonl. */
-	const FString& ClientLogPath()
-	{
-		static const FString Path = FParse::Param(FCommandLine::Get(), TEXT("geomgrslog"))
-			? FPaths::ProjectLogDir() / FString::Printf(TEXT("mgrs-client-%u.jsonl"), FPlatformProcess::GetCurrentProcessId())
-			: FString();
-		return Path;
-	}
-}
 
 AGeoPlayerState::AGeoPlayerState()
 {
-	// MGRS changes at most a few times per second per player.
-	SetNetUpdateFrequency(5.f);
+	SetNetUpdateFrequency(UGeoPlaySettings::Get().Replication.PlayerStateUpdateHz);
 }
 
 void AGeoPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -87,12 +72,5 @@ void AGeoPlayerState::OnRep_Ready()
 
 void AGeoPlayerState::OnRep_Mgrs()
 {
-	const FString& Path = ClientLogPath();
-	if (Path.IsEmpty() || !Mgrs.bValid)
-	{
-		return;
-	}
-	const FString Line = FString::Printf(TEXT("{\"id\":%d,\"t\":%d,\"mgrs\":\"%s\",\"elev_dm\":%d}\n"),
-		GetPlayerId(), Mgrs.ServerTimeMs, *Mgrs.ToMgrsString(10), Mgrs.ElevationDm);
-	FFileHelper::SaveStringToFile(Line, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
+	FGeoMgrsClientLog::Get().Append(GetPlayerId(), Mgrs);
 }

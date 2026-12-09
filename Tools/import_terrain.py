@@ -13,83 +13,98 @@ UnrealEditor-Cmd.exe GeoSync50.uproject -run=pythonscript -script="<path>/Tools/
 * Writes Saved/Terrain/bake/landscape_check.json: Landscape height vs the bake at 400 points.
 """
 
-import configparser
 import json
 import os
 import random
 import struct
+import sys
 
 import unreal
 
-PROJECT_DIR = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
-BAKE_DIR = os.path.join(PROJECT_DIR, "Saved", "Terrain", "bake")
+sys.path.insert(0, os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools"))
+import geosync_editor as ed  # noqa: E402
+import geosync_paths as gp  # noqa: E402
+
+BAKE_DIR = ed.project_path(*gp.BAKE_PARTS)
+
+# bake.json must have been made for the origin in DefaultGame.ini
+ORIGIN_TOL_DEG = 1e-9
+ORIGIN_TOL_M = 1e-6
+
+# The Landscape check
+CHECK_SEED = 11
+CHECK_POINTS = 400           # inside grid squares
+CHECK_VERTEX_POINTS = 200    # on grid vertices
+# Height quantization is ScaleZ/128 cm per step (bake.json); allow a centimetre.
+CHECK_TOL_CM = 1.0
 
 
-def settings():
-    cfg = configparser.ConfigParser(strict=False, interpolation=None)
-    cfg.optionxform = str
-    cfg.read(os.path.join(PROJECT_DIR, "Config", "DefaultGame.ini"), encoding="utf-8-sig")
-    return cfg["/Script/GeoSync50.GeoSyncSettings"]
+def load_bake():
+    with open(os.path.join(BAKE_DIR, gp.BAKE_JSON), encoding="utf-8") as f:
+        return json.load(f)
 
 
-def actors():
-    return unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()
-
-
-def main():
-    s = settings()
-    lat, lon, h = float(s["OriginLatitude"]), float(s["OriginLongitude"]), float(s["OriginHeight"])
-    with open(os.path.join(BAKE_DIR, "bake.json"), encoding="utf-8") as f:
-        bake = json.load(f)
+def check_origin(bake, lat, lon, h):
     o = bake["origin"]
-    if abs(o["lat"] - lat) > 1e-9 or abs(o["lon"] - lon) > 1e-9 or abs(o["h"] - h) > 1e-6:
+    if abs(o["lat"] - lat) > ORIGIN_TOL_DEG or abs(o["lon"] - lon) > ORIGIN_TOL_DEG or abs(o["h"] - h) > ORIGIN_TOL_M:
         raise RuntimeError("bake.json origin %s differs from DefaultGame.ini (%f, %f, %f): bake again" % (o, lat, lon, h))
 
-    les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-    if not les.load_level("/Game/Maps/L_World"):
-        raise RuntimeError("could not load L_World")
-    eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-    for a in actors():
+
+def remove_old_terrain(eas):
+    """The placeholder floor, an earlier Landscape and any placed tileset."""
+    for a in ed.all_actors():
         label = a.get_actor_label()
-        if label in ("PlaceholderFloor_10km", "Terrain_Collision") or isinstance(a, (unreal.LandscapeProxy, unreal.Cesium3DTileset)):
-            unreal.log("GeoSync50: removing " + label)
+        if (label in (gp.LABEL_PLACEHOLDER_FLOOR, gp.LABEL_TERRAIN_COLLISION)
+                or isinstance(a, (unreal.LandscapeProxy, unreal.Cesium3DTileset))):
+            ed.log("removing " + label)
             eas.destroy_actor(a)
 
+
+def import_landscape(bake):
     ls = bake["landscape"]
-    n = bake["grid"]["verts"]
     landscape = unreal.GeoTerrainEditorLibrary.import_heightfield(
-        os.path.join(BAKE_DIR, "heightmap.r16"), n, ls["quads_per_section"], ls["sections_per_component"],
-        unreal.Vector(*ls["location_cm"]), unreal.Vector(*ls["scale"]), "Terrain_Collision")
+        os.path.join(BAKE_DIR, gp.BAKE_HEIGHTMAP_FILE), bake["grid"]["verts"], ls["quads_per_section"],
+        ls["sections_per_component"], unreal.Vector(*ls["location_cm"]), unreal.Vector(*ls["scale"]),
+        gp.LABEL_TERRAIN_COLLISION)
     if not landscape:
         raise RuntimeError("landscape import failed")
     landscape.set_actor_hidden_in_game(True)
+    return landscape
 
-    geos = [a for a in actors() if isinstance(a, unreal.CesiumGeoreference) and a.get_actor_label() == "CesiumGeoreference"]
+
+def place_georeference(eas, lat, lon, h):
+    """Moves the map's georeference to the origin and removes any other one."""
+    geos = [a for a in ed.all_actors()
+            if isinstance(a, unreal.CesiumGeoreference) and a.get_actor_label() == gp.LABEL_GEOREFERENCE]
     if len(geos) != 1:
         raise RuntimeError("expected the CesiumGeoreference from create_maps.py in L_World, found %d" % len(geos))
     geo = geos[0]
     geo.set_origin_longitude_latitude_height(unreal.Vector(lon, lat, h))
 
-    for a in actors():
+    for a in ed.all_actors():
         if isinstance(a, unreal.CesiumGeoreference) and a != geo:
-            unreal.log("GeoSync50: removing extra georeference " + a.get_actor_label())
+            ed.log("removing extra georeference " + a.get_actor_label())
             eas.destroy_actor(a)
 
-    z_origin = bake["stats"]["z_cm_at_origin"]
-    for a in actors():
-        if isinstance(a, unreal.PlayerStart):
-            a.set_actor_location(unreal.Vector(0, 0, z_origin + 120.0), False, False)
 
-    # Landscape collision vs the bake, inside grid squares. A square is two triangles; the tiles split it
-    # along the north-west/south-east diagonal (x and y both increasing), and so must the Landscape.
-    with open(os.path.join(BAKE_DIR, "surface_cm.f32"), "rb") as f:
+def move_player_starts(z_ground_cm):
+    for a in ed.all_actors():
+        if isinstance(a, unreal.PlayerStart):
+            a.set_actor_location(unreal.Vector(0, 0, z_ground_cm + gp.PLAYER_START_ABOVE_GROUND_CM), False, False)
+
+
+def check_landscape(bake, landscape):
+    """Landscape collision vs the bake, inside grid squares and on vertices. A square is two triangles; the tiles
+    split it along the north-west/south-east diagonal (x and y both increasing), and so must the Landscape."""
+    n = bake["grid"]["verts"]
+    with open(os.path.join(BAKE_DIR, gp.BAKE_SURFACE_FILE), "rb") as f:
         surface = struct.unpack("<%df" % (n * n), f.read())
     sp = bake["grid"]["spacing_cm"]
     x0, y0 = bake["grid"]["first_vertex_cm"]
-    rnd = random.Random(11)
+    rnd = random.Random(CHECK_SEED)
     diffs = {"nw_se": [], "ne_sw": []}
     missing = 0
-    for _ in range(400):
+    for _ in range(CHECK_POINTS):
         x = rnd.uniform(x0, -x0)
         y = rnd.uniform(y0, -y0)
         fi, fj = (x - x0) / sp, (y - y0) / sp
@@ -105,28 +120,46 @@ def main():
             continue
         diffs["nw_se"].append(abs(z - nw_se))
         diffs["ne_sw"].append(abs(z - ne_sw))
-    check = {"points": 400, "missing": missing}
+    check = {"points": CHECK_POINTS, "missing": missing}
     for k, d in diffs.items():
         d.sort()
         check[k + "_max_diff_cm"] = d[-1] if d else None
         check[k + "_median_diff_cm"] = d[len(d) // 2] if d else None
     vert = []
-    for k in range(200):
+    for k in range(CHECK_VERTEX_POINTS):
         i, j = rnd.randrange(n), rnd.randrange(n)
         z = unreal.GeoTerrainEditorLibrary.collision_height_at(landscape, x0 + i * sp, y0 + j * sp)
         if z is not None:
             vert.append(abs(z - surface[j * n + i]))
     check["vertex_points"] = len(vert)
     check["vertex_max_diff_cm"] = max(vert) if vert else None
-    # Height quantization is ScaleZ/128 cm per step (bake.json); allow a centimetre.
-    check["pass"] = (missing == 0 and bool(vert) and check["vertex_max_diff_cm"] <= 1.0
-                     and check["nw_se_max_diff_cm"] is not None and check["nw_se_max_diff_cm"] <= 1.0)
-    with open(os.path.join(BAKE_DIR, "landscape_check.json"), "w", encoding="utf-8") as f:
+    check["pass"] = (missing == 0 and bool(vert) and check["vertex_max_diff_cm"] <= CHECK_TOL_CM
+                     and check["nw_se_max_diff_cm"] is not None and check["nw_se_max_diff_cm"] <= CHECK_TOL_CM)
+    return check
+
+
+def main():
+    lat, lon, h = ed.region_origin()
+    bake = load_bake()
+    check_origin(bake, lat, lon, h)
+
+    les = ed.level_editor()
+    if not les.load_level(gp.MAP_WORLD):
+        raise RuntimeError("could not load L_World")
+    eas = ed.actor_editor()
+    remove_old_terrain(eas)
+    landscape = import_landscape(bake)
+    place_georeference(eas, lat, lon, h)
+    move_player_starts(bake["stats"]["z_cm_at_origin"])
+
+    check = check_landscape(bake, landscape)
+    with open(os.path.join(BAKE_DIR, gp.BAKE_LANDSCAPE_CHECK_JSON), "w", encoding="utf-8") as f:
         json.dump(check, f, indent=1)
-    unreal.log("GeoSync50: landscape check " + json.dumps(check))
+    ed.log("landscape check " + json.dumps(check))
 
     les.save_current_level()
-    unreal.log("GeoSync50: saved L_World with terrain (%d x %d)" % (n, n))
+    n = bake["grid"]["verts"]
+    ed.log("saved L_World with terrain (%d x %d)" % (n, n))
 
 
 main()

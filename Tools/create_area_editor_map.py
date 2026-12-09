@@ -7,46 +7,46 @@ globe is in one frame. AGeoAreaEditorGameMode (DefaultEngine.ini GameModeMapPref
 tileset and the editor camera pawn at run time. Only this map is touched (create_maps.py would remake L_World).
 """
 
+import os
+import sys
+
 import unreal
 
-PATH = "/Game/Maps/L_AreaEditor"
+sys.path.insert(0, os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools"))
+import geosync_editor as ed  # noqa: E402
+import geosync_paths as gp  # noqa: E402
 
-
-def spawn(cls, location=unreal.Vector(0, 0, 0), rotation=unreal.Rotator(0, 0, 0), label=None):
-    actor = unreal.get_editor_subsystem(unreal.EditorActorSubsystem).spawn_actor_from_class(cls, location, rotation)
-    if label:
-        actor.set_actor_label(label)
-    return actor
+PATH = gp.MAP_AREA_EDITOR
+SUN_ROTATION = (0, -35, 120)      # roll, pitch, yaw
+SUN_INTENSITY = 6.0
+SKY_LIGHT_INTENSITY = 1.5
+EARTH_RADIUS_KM = 6378.137        # WGS84 equatorial radius: the sky atmosphere's ground
 
 
 def main():
-    if unreal.EditorAssetLibrary.does_asset_exist(PATH):
-        unreal.EditorAssetLibrary.delete_asset(PATH)
-    les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-    if not les.new_level(PATH):
-        raise RuntimeError("could not create " + PATH)
+    les = ed.new_level(PATH)
 
-    geo = spawn(unreal.CesiumGeoreference, label="CesiumGeoreference")
+    geo = ed.spawn(unreal.CesiumGeoreference, label=gp.LABEL_GEOREFERENCE)
     geo.set_editor_property("origin_placement", unreal.OriginPlacement.TRUE_ORIGIN)
 
-    spawn(unreal.PlayerStart, label="PlayerStart")
-    sun = spawn(unreal.DirectionalLight, rotation=unreal.Rotator(0, -35, 120), label="Sun")
+    ed.spawn(unreal.PlayerStart, label="PlayerStart")
+    sun = ed.spawn(unreal.DirectionalLight, rotation=unreal.Rotator(*SUN_ROTATION), label="Sun")
     sun.root_component.set_mobility(unreal.ComponentMobility.MOVABLE)  # the camera pawn turns it (no night side)
     sun.light_component.set_atmosphere_sun_light(True)
-    sun.light_component.set_editor_property("intensity", 6.0)
-    sky = spawn(unreal.SkyLight, label="SkyLight")
+    sun.light_component.set_editor_property("intensity", SUN_INTENSITY)
+    sky = ed.spawn(unreal.SkyLight, label="SkyLight")
     sky.root_component.set_mobility(unreal.ComponentMobility.MOVABLE)  # real-time capture needs it (else "lighting needs to be rebuilt")
     sky.light_component.set_editor_property("real_time_capture", True)
-    sky.light_component.set_editor_property("intensity", 1.5)
+    sky.light_component.set_editor_property("intensity", SKY_LIGHT_INTENSITY)
     # The georeference puts the earth's centre at the world origin; the default atmosphere puts the planet's top
     # there instead, which draws the sky shell 6,360 km off the globe.
-    atmosphere = spawn(unreal.SkyAtmosphere, label="SkyAtmosphere")
+    atmosphere = ed.spawn(unreal.SkyAtmosphere, label="SkyAtmosphere")
     comp = atmosphere.get_component_by_class(unreal.SkyAtmosphereComponent)
     comp.set_editor_property("transform_mode", unreal.SkyAtmosphereTransformMode.PLANET_CENTER_AT_COMPONENT_TRANSFORM)
-    comp.set_editor_property("bottom_radius", 6378.137)
+    comp.set_editor_property("bottom_radius", EARTH_RADIUS_KM)
 
     les.save_current_level()
-    unreal.log("GeoSync50: saved " + PATH)
+    ed.log("saved " + PATH)
 
 
 main()

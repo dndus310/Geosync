@@ -32,6 +32,18 @@ run_server.bat 9090     (포트 지정)
 - 오류 본문: `{"detail": {"code": "...", "message": "한국어 문구"}}`.
 - 동시에 여러 PC가 고쳐도 `BEGIN IMMEDIATE`로 한 번에 하나씩 반영하고, 목록이 바뀔 때마다 `list_rev`가 1 오릅니다. 게임은 5초마다 `if_rev`로 물어봅니다.
 
+## 파일
+
+| 파일 | 맡은 일 |
+|---|---|
+| `main.py` | HTTP 경로. 실행 진입점은 그대로 `main:app`입니다 |
+| `area_settings.py` | 설정을 모아 둔 곳: DB 위치(`AREA_SERVER_DB`), 이름 길이 40자, 작성자 64자, 위도·경도 범위, 기본 포트, Swagger 경로 |
+| `area_rules.py` | 이름·범위·MGRS 규칙과 오류 코드(`name_taken`, `stale` 등). HTTP와 DB를 쓰지 않습니다 |
+| `area_repository.py` | SQLite 저장소(이름 중복, `rev`, `list_rev`). HTTP를 쓰지 않습니다 |
+| `area_schemas.py` | 요청 본문 모델과 응답 JSON 모양 |
+
+이름 길이(40자)는 게임 편집 화면의 제한과 같아야 합니다. 바꿀 때는 `area_settings.py`의 `NAME_MAX`와 게임 설정을 함께 바꿉니다.
+
 ## 시험
 
 ```

@@ -1,13 +1,20 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "GeoEllipsoid.h"
 #include "GeoTrainingArea.generated.h"
 
-class FJsonObject;
+/** Where a training area is: its centre (the centre of a 1 m MGRS cell), that cell's reference, and its bounds. */
+struct FGeoAreaPlacement
+{
+	FGeoLatLon Center;
+	FString Mgrs;
+	FGeoBounds Bounds;
+};
 
 /**
- * One training area of the area editor (Tools/AreaServer). Saved items carry the server's Id and Rev;
- * drafts exist only on this client (bDraft, LocalId) until "생성하기" succeeds.
+ * One training area of the area editor. Saved items carry the server's Id and Rev; drafts exist only on this
+ * client (bDraft, LocalId) until "생성하기" succeeds. Pure data: how it travels to a server is the repository's business.
  */
 USTRUCT(BlueprintType)
 struct GEOSYNC50_API FGeoTrainingArea
@@ -16,7 +23,7 @@ struct GEOSYNC50_API FGeoTrainingArea
 
 	/** Server id (empty for a draft). */
 	UPROPERTY(BlueprintReadOnly, Category = "Area") FString Id;
-	/** Client-only key of a draft ("draft-1"...). Saved items use Id as their key. */
+	/** Client-only key of a draft. Saved items use Id as their key. */
 	UPROPERTY(BlueprintReadOnly, Category = "Area") FString LocalId;
 	UPROPERTY(BlueprintReadOnly, Category = "Area") FString Name;
 	UPROPERTY(BlueprintReadOnly, Category = "Area") FString Author;
@@ -34,13 +41,10 @@ struct GEOSYNC50_API FGeoTrainingArea
 	UPROPERTY(BlueprintReadOnly, Category = "Area") bool bHasLocation = false;
 
 	FString Key() const { return bDraft ? LocalId : Id; }
+	FGeoLatLon Center() const { return FGeoLatLon{CenterLat, CenterLon}; }
+	FGeoBounds Bounds() const { return FGeoBounds{South, West, North, East}; }
+	void Place(const FGeoAreaPlacement& Placement);
 
-	/** Reads one item of GET /areas. */
-	static bool FromJson(const TSharedPtr<FJsonObject>& Obj, FGeoTrainingArea& Out);
-	/** Body of POST /areas. */
-	TSharedRef<FJsonObject> ToCreateJson() const;
-
-	/** Trimmed, NFC is left to the server; case-folded for comparison (same rule as the server's name_key). */
+	/** Trimmed and case-folded for comparison (same rule as the server's name_key; NFC is left to the server). */
 	static FString NameKey(const FString& Name);
-	static constexpr int32 NameMaxChars = 40;
 };

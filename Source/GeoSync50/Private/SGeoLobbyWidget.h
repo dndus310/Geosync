@@ -5,11 +5,15 @@
 
 class AGeoPlayerController;
 class SVerticalBox;
+struct FGeoLobbyRow;
+struct FGeoLobbyScreenStyle;
+struct FGeoLobbySnapshot;
 
 /**
  * Lobby screen (Slate, no assets): who is waiting, in join order, with host and ready marks; a Ready
- * toggle for everyone and a Start button for the host only. Reads the replicated lobby GameState and
- * player states four times a second and rebuilds the list when something changed.
+ * toggle for everyone and a Start button for the host only. A few times a second it takes a snapshot of the
+ * replicated lobby (FGeoLobbySnapshot), words it, and rebuilds the list when the rows changed. Its look comes
+ * from UGeoPlaySettings::LobbyScreen.
  */
 class SGeoLobbyWidget : public SCompoundWidget
 {
@@ -25,6 +29,9 @@ public:
 
 private:
 	EActiveTimerReturnType Refresh(double InCurrentTime, float InDeltaTime);
+	void ShowTexts(const FGeoLobbySnapshot& Lobby, const FText& ServerMessage);
+	void RebuildRows(const FGeoLobbySnapshot& Lobby);
+	TSharedRef<SWidget> MakeRow(const FGeoLobbyRow& Row, int32 Number, const FGeoLobbyScreenStyle& Style) const;
 	FReply OnReadyClicked();
 	FReply OnStartClicked();
 	FReply OnAreaEditorClicked();

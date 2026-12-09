@@ -44,9 +44,9 @@ public:
 	/** Replaces the saved items with the server's list; drafts and names being typed stay. Returns keys that were removed. */
 	TArray<FString> ApplyServerList(int32 NewListRev, const TArray<FGeoTrainingArea>& ServerItems);
 
-	/** Adds a draft with default values (no location) and selects it. Returns its key. */
+	/** Adds a draft with a free default name (no location) and selects it. Returns its key. */
 	FString AddDraft(const FString& Author, const FString& Today);
-	void SetDraftLocation(const FString& Key, double Lat, double Lon, const FString& Mgrs, double South, double West, double North, double East);
+	void SetDraftLocation(const FString& Key, const FGeoAreaPlacement& Placement);
 	/** Live name edit: drafts change in place, saved items keep the typed name as pending until committed. */
 	void SetShownName(const FString& Key, const FString& Name);
 	/** Drops a pending name (server refused it) so the saved name shows again. */

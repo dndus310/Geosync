@@ -1,6 +1,14 @@
 #include "GeoLobbyGameState.h"
 
+#include "GeoPlaySettings.h"
+#include "GeoSyncSettings.h"
 #include "Net/UnrealNetwork.h"
+
+AGeoLobbyGameState::AGeoLobbyGameState()
+{
+	MaxPlayers = UGeoPlaySettings::Get().Lobby.FallbackMaxPlayers;
+	PlayersToStart = UGeoSyncSettings::Get().PlayersToStart;
+}
 
 void AGeoLobbyGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {

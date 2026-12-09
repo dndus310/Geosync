@@ -5,38 +5,43 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GeoPlayOptions.h"
+#include "GeoPlaySettings.h"
 #include "UObject/ConstructorHelpers.h"
 
 AGeoCharacter::AGeoCharacter()
 {
-	GetCapsuleComponent()->InitCapsuleSize(34.f, 88.f);
+	const FGeoCharacterTuning& Tuning = UGeoPlaySettings::Get().Character;
+	GetCapsuleComponent()->InitCapsuleSize(Tuning.CapsuleRadiusCm, Tuning.CapsuleHalfHeightCm);
 	bUseControllerRotationYaw = true;
 
 	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
 	Body->SetupAttachment(GetCapsuleComponent());
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	if (Cylinder.Succeeded())
+	ConstructorHelpers::FObjectFinder<UStaticMesh> BodyMesh(*Tuning.BodyMesh.ToString());
+	if (BodyMesh.Succeeded())
 	{
-		Body->SetStaticMesh(Cylinder.Object);
-		// Basic cylinder is 100 cm wide and 100 cm tall, centred: stretch it to the capsule.
-		Body->SetRelativeScale3D(FVector(0.68, 0.68, 1.76));
+		Body->SetStaticMesh(BodyMesh.Object);
+		// Stretch the mesh to the capsule: as wide as its diameter, as tall as its full height.
+		const double Size = FMath::Max(Tuning.BodyMeshSizeCm, 1.f);
+		const double Wide = 2.0 * Tuning.CapsuleRadiusCm / Size;
+		Body->SetRelativeScale3D(FVector(Wide, Wide, 2.0 * Tuning.CapsuleHalfHeightCm / Size));
 	}
 
 	UCharacterMovementComponent* Move = GetCharacterMovement();
-	Move->MaxWalkSpeed = 600.f;
+	Move->MaxWalkSpeed = Tuning.MaxWalkSpeed;
 	Move->NetworkSmoothingMode = ENetworkSmoothingMode::Exponential;
 }
 
 void AGeoCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
-	PlayerInputComponent->BindAxis(TEXT("MoveForward"), this, &AGeoCharacter::MoveForward);
-	PlayerInputComponent->BindAxis(TEXT("MoveRight"), this, &AGeoCharacter::MoveRight);
-	PlayerInputComponent->BindAxis(TEXT("Turn"), this, &APawn::AddControllerYawInput);
-	PlayerInputComponent->BindAxis(TEXT("LookUp"), this, &APawn::AddControllerPitchInput);
-	PlayerInputComponent->BindAction(TEXT("Jump"), IE_Pressed, this, &ACharacter::Jump);
-	PlayerInputComponent->BindAction(TEXT("Jump"), IE_Released, this, &ACharacter::StopJumping);
+	PlayerInputComponent->BindAxis(GeoInputNames::MoveForward, this, &AGeoCharacter::MoveForward);
+	PlayerInputComponent->BindAxis(GeoInputNames::MoveRight, this, &AGeoCharacter::MoveRight);
+	PlayerInputComponent->BindAxis(GeoInputNames::Turn, this, &APawn::AddControllerYawInput);
+	PlayerInputComponent->BindAxis(GeoInputNames::LookUp, this, &APawn::AddControllerPitchInput);
+	PlayerInputComponent->BindAction(GeoInputNames::Jump, IE_Pressed, this, &ACharacter::Jump);
+	PlayerInputComponent->BindAction(GeoInputNames::Jump, IE_Released, this, &ACharacter::StopJumping);
 }
 
 void AGeoCharacter::MoveForward(float Value)

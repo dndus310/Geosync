@@ -3,11 +3,13 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "GeoMgrs.h"
+#include "GeoMgrsTracking.h"
 #include "GeoWorldGameMode.generated.h"
 
 /**
- * World map: spawns everyone on a grid around the PlayerStart, and computes each player's MGRS fix
- * on the server (the only place MGRS is computed), replicating it through AGeoPlayerState.
+ * World map: the server's timers and the pieces they run. Spawns everyone on a grid around the PlayerStart
+ * (FGeoSpawnGrid, dropped onto the ground with FGeoGroundProbe), computes each player's MGRS fix
+ * (FGeoMgrsFixUpdater; the only place MGRS is computed) and writes the server's MGRS log (FGeoMgrsServerLog).
  */
 UCLASS()
 class GEOSYNC50_API AGeoWorldGameMode : public AGameModeBase
@@ -30,10 +32,11 @@ public:
 private:
 	void UpdateFixes();
 	void AppendLog();
+	int32 NowMs() const;
 
 	FGeoFrame Frame;
+	FGeoMgrsServerLog ServerLog;
 	int32 SpawnCount = 0;
-	FString LogPath;
 	FTimerHandle UpdateTimer;
 	FTimerHandle LogTimer;
 };

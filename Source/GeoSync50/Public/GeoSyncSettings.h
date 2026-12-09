@@ -69,16 +69,7 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor")
 	FString AreaServerUrl = TEXT("http://127.0.0.1:8090");
 
-	/** Earth imagery on the area editor's globe: a folder made by Tools/make_earth_imagery.py (imagery.json and
-	 *  {z}/{x}/{y}.jpg tiles, read from disk, no network), relative to the project's Content folder. Missing or
-	 *  empty: the plain globe. Command line override: -geoareaimagery=<folder> */
-	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor")
-	FString AreaEditorImagery = TEXT("Imagery/Earth");
-
-	/** Sharper imagery of part of Korea over the Earth picture (NGII orthophotos and the like): a folder made by
-	 *  Tools/make_detail_imagery.py, relative to Content. Missing: the Earth picture only. Command line: -geoareadetail=<folder> */
-	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor")
-	FString AreaEditorDetailImagery = TEXT("Imagery/Korea");
+	// The globe's picture layers (Imagery/Earth, Imagery/Korea) are UGeoAreaEditorSettings::ImageryLayers.
 
 	/** The area editor level the lobby's "훈련지역 편집" button opens. */
 	UPROPERTY(Config, EditAnywhere, Category = "AreaEditor")

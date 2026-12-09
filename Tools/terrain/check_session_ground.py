@@ -25,14 +25,31 @@ import numpy as np
 from pyproj import Transformer
 
 import terrain_common as tc
+import geosync_paths as gp
 
+# MGRS lettering (latitude bands, 100 km columns per zone set, 100 km rows), written out here on purpose:
+# this check must not share code with the game's converter.
 BANDS = "CDEFGHJKLMNPQRSTUVWXX"
 COLUMNS = ["STUVWXYZ", "ABCDEFGH", "JKLMNPQR"]
 ROWS = "ABCDEFGHJKLMNPQRSTUV"
+ZONE_WIDTH_DEG = 6
+BAND_HEIGHT_DEG = 8
+SQUARE_M = 100000
+ROW_OFFSET_EVEN_ZONE = 5
+EPSG_UTM_NORTH = 32600   # + zone
+EPSG_UTM_SOUTH = 32700
 
-
-CAPSULE_RADIUS_CM = 34.0
+CAPSULE_RADIUS_CM = 34.0   # the character capsule's radius (ACharacter's default)
 FLOOR_GAP_CM = 2.4  # UCharacterMovementComponent::MAX_FLOOR_DIST
+GAP_SLACK_CM = 1.0         # G-1: allowed under the ground, and over the floor gap
+# G-2. 0.05 m: the fix rounds elevation to 0.1 m; + 1 mm: the log rounds positions to 0.1 cm.
+ELEV_TOL_M = 0.051
+# G-3. The log rounds positions to 0.1 cm, so a point within ~1.5 mm of a 1 m line can land in the
+# neighbouring square here while the server (unrounded) is right. Those are counted apart.
+LINE_TOL_M = 0.0015
+G1_EXAMPLES = 5
+G3_EXAMPLES = 5
+G3_LINE_EXAMPLES = 3
 
 
 def surface_z(Z, info, x, y):
@@ -110,20 +127,21 @@ def capsule_clearance(Z, info, ue, radius):
 
 
 def mgrs_text(lat, lon):
-    zone = int(math.floor((lon + 180) / 6)) % 60 + 1
-    tr = Transformer.from_crs("EPSG:4326", "EPSG:%d" % (32600 + zone if lat >= 0 else 32700 + zone), always_xy=True)
+    zone = int(math.floor((lon + 180) / ZONE_WIDTH_DEG)) % 60 + 1
+    utm = "EPSG:%d" % ((EPSG_UTM_NORTH if lat >= 0 else EPSG_UTM_SOUTH) + zone)
+    tr = Transformer.from_crs("EPSG:%d" % tc.EPSG_WGS84, utm, always_xy=True)
     e, n = tr.transform(lon, lat)
-    band = BANDS[int(math.floor(lat / 8 + 10))]
-    col = COLUMNS[zone % 3][int(math.floor(e / 100000)) - 1]
-    row = ROWS[(int(math.floor(n / 100000)) + (5 if zone % 2 == 0 else 0)) % 20]
+    band = BANDS[int(math.floor(lat / BAND_HEIGHT_DEG + 10))]
+    col = COLUMNS[zone % len(COLUMNS)][int(math.floor(e / SQUARE_M)) - 1]
+    row = ROWS[(int(math.floor(n / SQUARE_M)) + (ROW_OFFSET_EVEN_ZONE if zone % 2 == 0 else 0)) % len(ROWS)]
     edge = min(e - math.floor(e), math.ceil(e) - e, n - math.floor(n), math.ceil(n) - n)
-    return "%02d%s%s%s%05d%05d" % (zone, band, col, row, int(math.floor(e)) % 100000, int(math.floor(n)) % 100000), edge
+    return "%02d%s%s%s%05d%05d" % (zone, band, col, row, int(math.floor(e)) % SQUARE_M, int(math.floor(n)) % SQUARE_M), edge
 
 
 def independent_geodetic(ue, s):
     """Unreal cm -> WGS84 with pyproj and a textbook ENU rotation (not terrain_common's frame code)."""
-    to_ecef = Transformer.from_crs("EPSG:4979", "EPSG:4978", always_xy=True)
-    to_geo = Transformer.from_crs("EPSG:4978", "EPSG:4979", always_xy=True)
+    to_ecef = Transformer.from_crs(tc.EPSG_WGS84_3D, tc.EPSG_WGS84_ECEF, always_xy=True)
+    to_geo = Transformer.from_crs(tc.EPSG_WGS84_ECEF, tc.EPSG_WGS84_3D, always_xy=True)
     o = np.array(to_ecef.transform(s["lon"], s["lat"], s["h"]))
     p, l = np.radians(s["lat"]), np.radians(s["lon"])
     R = np.array([[-np.sin(l), np.cos(l), 0], [-np.sin(p) * np.cos(l), -np.sin(p) * np.sin(l), np.cos(p)],
@@ -134,67 +152,78 @@ def independent_geodetic(ue, s):
     return np.asarray(lat), np.asarray(lon), np.asarray(h)
 
 
-def main(run):
-    bake_dir = os.path.join(tc.TERRAIN_DIR, "bake")
-    info = tc.load_json(os.path.join(bake_dir, "bake.json"))
-    n = info["grid"]["verts"]
-    Z = np.fromfile(os.path.join(bake_dir, "surface_cm.f32"), dtype=np.float32).astype(np.float64).reshape(n, n)
+def read_server_fixes(run):
+    """Every line of the server's MGRS logs in the run folder."""
     rows = []
-    for path in glob.glob(os.path.join(run, "mgrs-server-*.jsonl")):
+    for path in glob.glob(os.path.join(run, gp.MGRS_SERVER_LOG_GLOB)):
         with open(path, encoding="utf-8") as f:
             rows += [json.loads(l) for l in f if l.strip()]
-    if not rows:
-        raise SystemExit("no server MGRS log in " + run)
+    return rows
 
-    settings = tc.read_settings()
+
+def mgrs_differences(rows, lat, lon):
+    """(mismatched, at_line): fixes whose MGRS differs from pyproj's, the second list within log rounding of a line."""
+    mismatched, at_line = [], []
+    for r, la, lo in zip(rows, lat, lon):
+        ref, edge = mgrs_text(float(la), float(lo))
+        if ref != r["mgrs_now"]:
+            item = {"name": r["name"], "now": r["now"], "server": r["mgrs_now"], "pyproj": ref, "to_line_mm": edge * 1000}
+            (at_line if edge < LINE_TOL_M else mismatched).append(item)
+    return mismatched, at_line
+
+
+def check(rows, info, Z, settings):
+    """G-1..G-3 for the fixes of one run against the baked surface Z. Returns the result written as ground.json."""
     ue = np.array([r["ue"] for r in rows], dtype=np.float64)
     surf, slope = surface_z(Z, info, ue[:, 0], ue[:, 1])
     dz = ue[:, 2] - surf
     gap = capsule_clearance(Z, info, ue, CAPSULE_RADIUS_CM)
     # "air" (logs from 2026-12-02 on): falling or jumping, e.g. briefly over a crest at walking speed.
     air = np.array([bool(r.get("air", 0)) for r in rows])
-    off = (gap < -1.0) | (~air & (gap > FLOOR_GAP_CM + 1.0))
+    allowed = [-GAP_SLACK_CM, FLOOR_GAP_CM + GAP_SLACK_CM]
+    off = (gap < allowed[0]) | (~air & (gap > allowed[1]))
 
     lat, lon, h = independent_geodetic(ue, settings)
     elev = np.array([r["elev_now"] for r in rows])
     d_elev = elev - (h - settings["geoid_m"])
     H_dem = tc.RasterSampler(info["sources"]["dem"]).sample(lon, lat)
-
-    # The log rounds positions to 0.1 cm, so a point within ~1.5 mm of a 1 m line can land in the
-    # neighbouring square here while the server (unrounded) is right. Those are counted apart.
-    mismatched, at_line = [], []
-    for r, la, lo in zip(rows, lat, lon):
-        ref, edge = mgrs_text(float(la), float(lo))
-        if ref != r["mgrs_now"]:
-            item = {"name": r["name"], "now": r["now"], "server": r["mgrs_now"], "pyproj": ref, "to_line_mm": edge * 1000}
-            (at_line if edge < 0.0015 else mismatched).append(item)
+    mismatched, at_line = mgrs_differences(rows, lat, lon)
 
     result = {
         "fixes": len(rows), "players": len({r["id"] for r in rows}),
         "G1_capsule_gap_cm": {"on_ground": {"min": float(gap[~air].min()), "median": float(np.median(gap[~air])),
                                             "max": float(gap[~air].max())} if (~air).any() else None,
-                              "allowed": [-1.0, FLOOR_GAP_CM + 1.0],
+                              "allowed": allowed,
                               "in_air_fixes": int(air.sum()),
                               "in_air_max_cm": float(gap[air].max()) if air.any() else None,
                               "max_slope_deg": float(slope.max()), "outside_allowed": int(off.sum()),
                               "examples": [{"ue": rows[k]["ue"], "gap_cm": float(gap[k]), "feet_minus_surface_cm": float(dz[k]),
                                             "slope_deg": float(slope[k]), "air": bool(air[k])}
-                                           for k in np.flatnonzero(off)[:5]]},
+                                           for k in np.flatnonzero(off)[:G1_EXAMPLES]]},
         "G1_pass": not off.any(),
-        # 0.05 m: the fix rounds elevation to 0.1 m; + 1 mm: the log rounds positions to 0.1 cm.
-        "G2_elev_minus_pyproj_m": {"min": float(d_elev.min()), "max": float(d_elev.max()), "allowed": 0.051},
-        "G2_pass": float(np.max(np.abs(d_elev))) <= 0.051,
+        "G2_elev_minus_pyproj_m": {"min": float(d_elev.min()), "max": float(d_elev.max()), "allowed": ELEV_TOL_M},
+        "G2_pass": float(np.max(np.abs(d_elev))) <= ELEV_TOL_M,
         "info_elev_minus_raw_dem_m": {"min": float((elev - H_dem).min()), "median": float(np.median(elev - H_dem)),
                                       "max": float((elev - H_dem).max())},
-        "G3_mgrs_mismatches": len(mismatched), "G3_examples": mismatched[:5],
-        "G3_on_a_1m_line_within_log_rounding": len(at_line), "G3_line_examples": at_line[:3],
+        "G3_mgrs_mismatches": len(mismatched), "G3_examples": mismatched[:G3_EXAMPLES],
+        "G3_on_a_1m_line_within_log_rounding": len(at_line), "G3_line_examples": at_line[:G3_LINE_EXAMPLES],
         "G3_pass": not mismatched,
         "extent_m": {"x": [float(ue[:, 0].min() / 100), float(ue[:, 0].max() / 100)],
                      "y": [float(ue[:, 1].min() / 100), float(ue[:, 1].max() / 100)],
                      "elev": [float(elev.min()), float(elev.max())]},
     }
     result["pass"] = result["G1_pass"] and result["G2_pass"] and result["G3_pass"]
-    tc.save_json(os.path.join(run, "ground.json"), result)
+    return result
+
+
+def main(run, bake_dir=tc.BAKE_DIR):
+    info = tc.load_bake_info(bake_dir)
+    Z = tc.load_bake_surface(bake_dir, info)
+    rows = read_server_fixes(run)
+    if not rows:
+        raise SystemExit("no server MGRS log in " + run)
+    result = check(rows, info, Z, tc.read_settings())
+    tc.save_json(os.path.join(run, gp.GROUND_JSON), result)
     print(json.dumps(result, indent=1, ensure_ascii=False))
 
 

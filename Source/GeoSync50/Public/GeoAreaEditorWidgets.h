@@ -2,107 +2,64 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "UObject/ScriptInterface.h"
+#include "GeoAreaEditorInterfaces.h"
 #include "GeoAreaEditorModel.h"
+#include "GeoAreaItemWidgets.h"
+#include "GeoGlobePointerTools.h"
 #include "GeoAreaEditorWidgets.generated.h"
 
-class AGeoAreaEditorPawn;
-class UBorder;
+class FGeoAreaRectangle;
 class UButton;
 class UCanvasPanel;
 class UEditableTextBox;
-class UGeoAreaServerSubsystem;
+class UGeoAreaCatalog;
+class UGeoAreaMarkerLayer;
 class UScrollBox;
 class UTextBlock;
+enum class EGeoAreaNotice : uint8;
+
+/** Everything the area editor's screen works with. The player controller puts it together. */
+struct FGeoAreaEditorScreenParts
+{
+	/** The areas and what can be done with them. */
+	TObjectPtr<UGeoAreaCatalog> Catalog;
+	TScriptInterface<IGeoGlobeCamera> Camera;
+	TScriptInterface<IGeoGlobeProjector> Projector;
+	TScriptInterface<IGeoAreaEditorNavigator> Navigator;
+	TSubclassOf<UGeoAreaListItemWidget> ItemClass;
+	TSubclassOf<UGeoAreaMarkerWidget> MarkerClass;
+};
 
 /**
- * The C++ parents of the area editor's Widget Blueprints. The layout comes from Design/AreaEditor.dwocanvas.json
- * through DwoCanvas (canvas-import makes WBP_AreaEditor, WBP_AreaListItem, WBP_AreaMarker under /Game/UI/AreaEditor
- * with these classes as parents); the behaviour is here. Widget names in the design match the BindWidget fields.
+ * The whole area editor screen: the C++ parent of WBP_AreaEditor (made by DwoCanvas from
+ * Design/AreaEditor.dwocanvas.json; widget names in the design match the BindWidget fields).
+ *
+ * A view: it shows what UGeoAreaCatalog holds and allows, forwards button presses to it, and turns the mouse
+ * into camera moves (IGeoGlobeCamera, through pointer tools) or a rectangle (FGeoAreaRectangle). It knows the
+ * pawn, the player controller and the server only as interfaces.
  */
-
-DECLARE_DELEGATE_OneParam(FOnGeoAreaPicked, const FString& /*Key*/);
-
-/** One row of the left list. */
 UCLASS(Abstract)
-class GEOSYNC50_API UGeoAreaListItemWidget : public UUserWidget
-{
-	GENERATED_BODY()
-
-public:
-	void Setup(const FString& InKey, FOnGeoAreaPicked InOnPicked);
-	void Show(const FString& Name, bool bDraft, bool bSelected);
-	const FString& GetKey() const { return Key; }
-	FString GetShownName() const;
-
-protected:
-	virtual void NativeConstruct() override;
-
-	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> ItemButton;
-	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> ItemName;
-	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> ItemState;
-
-private:
-	UFUNCTION() void HandleClicked();
-
-	FString Key;
-	FOnGeoAreaPicked OnPicked;
-};
-
-/** A marker on the globe: speech-bubble icon and the area's name. */
-UCLASS(Abstract)
-class GEOSYNC50_API UGeoAreaMarkerWidget : public UUserWidget
-{
-	GENERATED_BODY()
-
-public:
-	void Setup(const FString& InKey, FOnGeoAreaPicked InOnPicked);
-	/** Saved = active (full opacity), draft = dimmed (40%), selected = highlighted and drawn last. */
-	void Show(const FString& Name, bool bDraft, bool bSelected);
-	const FString& GetKey() const { return Key; }
-	FString GetShownName() const;
-	bool IsDimmed() const { return bDimmed; }
-
-protected:
-	virtual void NativeConstruct() override;
-
-	UPROPERTY(meta = (BindWidget)) TObjectPtr<UButton> MarkerButton;
-	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> MarkerName;
-	/** Border or Image, whichever the design made: tinted by state. */
-	UPROPERTY(meta = (BindWidget)) TObjectPtr<UWidget> MarkerIcon;
-
-private:
-	UFUNCTION() void HandleClicked();
-
-	FString Key;
-	FOnGeoAreaPicked OnPicked;
-	bool bDimmed = false;
-};
-
-/** The whole area editor screen. */
-UCLASS(Abstract)
-class GEOSYNC50_API UGeoAreaEditorWidget : public UUserWidget
+class GEOSYNC50_API UGeoAreaEditorWidget : public UUserWidget, public IGeoRectangleSink
 {
 	GENERATED_BODY()
 
 public:
 	/** Called by the controller after CreateWidget. */
-	void Init(AGeoAreaEditorPawn* InPawn, TSubclassOf<UGeoAreaListItemWidget> InItemClass, TSubclassOf<UGeoAreaMarkerWidget> InMarkerClass);
+	void Init(const FGeoAreaEditorScreenParts& Parts);
 
-	UGeoAreaEditorModel* GetModel() const { return Model; }
-	bool IsListLoaded() const { return bListLoaded; }
-	/** The first list request has an answer: the list, or that the server cannot be reached. */
-	bool HasListAnswer() const { return bListLoaded || bListFailed; }
-	/** What the detail panel says under the buttons (why 생성하기 is off, for a draft). */
-	FString GetDetailNotice() const;
-	bool IsBusy() const { return bRequestInFlight; }
+	UGeoAreaCatalog* GetCatalog() const { return Catalog; }
+	UGeoAreaEditorModel* GetModel() const;
 	bool IsDetailOpen() const { return bDetailOpen; }
 	bool IsDetailSliding() const { return SlideAlpha != (bDetailOpen ? 1.f : 0.f); }
 	bool IsDragMode() const { return bDragMode; }
+	/** What the detail panel says under the buttons (why 생성하기 is off, for a draft). */
+	FString GetDetailNotice() const;
 	FString GetPrimaryLabel() const;
 	bool IsPrimaryEnabled() const;
 	FString GetToast() const;
 
-	// --- What the buttons do (also called by the -geoarea* test options) ---
+	// --- What the buttons do (also called by the scripted test, GeoAreaEditorScript) ---
 	void PressCreate();
 	void PressPrimary();
 	void PressDelete();
@@ -126,14 +83,15 @@ public:
 	/** The size readout shown while drawing a rectangle from FromPx to ToPx (tests and the live label). */
 	FText DescribeRectSize(const FVector2D& FromPx, const FVector2D& ToPx, bool& bOutOk) const;
 
-	/** Viewport pixels <-> ground (WGS84 ellipsoid). */
-	bool ScreenToGeo(const FVector2D& Px, double& OutLat, double& OutLon) const;
-	bool GeoToScreen(double Lat, double Lon, FVector2D& OutPx) const;
-
-	/** Name shown by the list row, the name box and the marker of the selected item (for the E-7 check). */
+	/** Name shown by the list row, the name box and the marker of an item (for the E-7 check). */
 	FString DescribeShownNames(const FString& Key) const;
 	/** Marker widgets currently drawn: key -> dimmed. */
 	TMap<FString, bool> DescribeVisibleMarkers() const;
+
+	// IGeoRectangleSink
+	virtual void RectangleDrawn(const FVector2D& FromPx, const FVector2D& ToPx) override;
+	virtual void RectangleFinished(const FVector2D& FromPx, const FVector2D& ToPx) override;
+	virtual void RectangleCancelled() override;
 
 protected:
 	virtual void NativeConstruct() override;
@@ -202,64 +160,66 @@ private:
 	UFUNCTION() void OnNameChanged(const FText& Text);
 	UFUNCTION() void OnNameCommitted(const FText& Text, ETextCommit::Type CommitMethod);
 
-	void OnModelChanged(EGeoAreaChange What, const FString& Key);
+	// Catalog -> screen
+	void HandleAreasChanged(EGeoAreaChange What, const FString& Key);
+	void HandleStateChanged();
+	void HandleNotice(EGeoAreaNotice Kind, const FText& Text);
 	void RebuildList();
 	void RefreshRow(const FString& Key);
 	void RefreshDetail();
 	void RefreshButtons();
+	void RefreshStatus();
+
 	void OpenDetail();
 	void CloseDetail();
-	void ShowToast(const FText& Text, float Seconds = 3.f);
+	void ShowToast(const FText& Text, float Seconds);
 	void ShowConfirm(EConfirm What, const FText& Text, const FText& YesText);
-	void Poll();
-	void RequestList(bool bForce);
-	void CommitRename();
+	bool IsConfirmOpen() const;
+	void LeaveForLobby();
+
+	FGeoAreaRectangle MakeRectangle() const;
 	void FinishRectangle(const FVector2D& FromPx, const FVector2D& ToPx);
-	enum class ERectFit : uint8 { Ok, OffGlobe, BadPlace };
-	/** Ground bounds and size of a screen rectangle (8 edge samples and the centre). */
-	ERectFit MeasureRect(const FVector2D& FromPx, const FVector2D& ToPx, double& OutCLat, double& OutCLon,
-		double& OutSouth, double& OutWest, double& OutNorth, double& OutEast, double& OutNsM, double& OutEwM) const;
-	void UpdateMarkers();
 	void SetDragRectVisual(const FVector2D& FromPx, const FVector2D& ToPx, bool bVisible);
+	void EndTool(bool bCancel, const FVector2D& Px);
+
+	void TickSlide(float DeltaSeconds);
+	void TickToast();
+	void TickRectLabel();
+	void ShowCursorReadout(const FVector2D& Px);
+
 	float ViewportScale() const;
 	FVector2D EventToPx(const FGeometry& Geometry, const FPointerEvent& Event) const;
-	bool IsFacing(double Lat, double Lon) const;
+	/** Whether a screen position is on one of the panels (their background stops clicks on the globe). */
+	bool IsOverPanel(const FVector2D& ScreenPosition) const;
 	/** The outermost widget DwoCanvas made for a bound frame (its background wrapper included). */
 	UWidget* Shell(UWidget* Widget) const;
 
-	UPROPERTY(Transient) TObjectPtr<UGeoAreaEditorModel> Model;
-	UPROPERTY(Transient) TObjectPtr<AGeoAreaEditorPawn> Pawn;
-	UPROPERTY(Transient) TObjectPtr<UGeoAreaServerSubsystem> Server;
-	// UPROPERTY: in a packaged game nothing else holds these Widget Blueprint classes until a row or marker exists,
-	// so the first garbage collection freed them and the next CreateWidget (or the TSubclassOf check) crashed.
+	UPROPERTY(Transient) TObjectPtr<UGeoAreaCatalog> Catalog;
+	UPROPERTY(Transient) TScriptInterface<IGeoGlobeCamera> Camera;
+	UPROPERTY(Transient) TScriptInterface<IGeoGlobeProjector> Projector;
+	UPROPERTY(Transient) TScriptInterface<IGeoAreaEditorNavigator> Navigator;
+	UPROPERTY(Transient) TObjectPtr<UGeoAreaMarkerLayer> Markers;
+	// UPROPERTY: in a packaged game nothing else holds this Widget Blueprint class until a row exists, so the
+	// first garbage collection freed it and the next CreateWidget (or the TSubclassOf check) crashed.
 	UPROPERTY(Transient) TSubclassOf<UGeoAreaListItemWidget> ItemClass;
-	UPROPERTY(Transient) TSubclassOf<UGeoAreaMarkerWidget> MarkerClass;
 	UPROPERTY(Transient) TMap<FString, TObjectPtr<UGeoAreaListItemWidget>> Rows;
-	UPROPERTY(Transient) TMap<FString, TObjectPtr<UGeoAreaMarkerWidget>> Markers;
 
-	UPROPERTY(Transient, VisibleInstanceOnly, Category = "State") bool bListLoaded = false;
-	UPROPERTY(Transient, VisibleInstanceOnly, Category = "State") bool bRequestInFlight = false;
-	bool bPollInFlight = false;
-	bool bListFailed = false;  // the last list request got no answer
-	UPROPERTY(Transient, VisibleInstanceOnly, Category = "State") bool bConnectionLost = false;
-	double NextPollTime = 0.0;
 	UPROPERTY(Transient, VisibleInstanceOnly, Category = "State") bool bDetailOpen = false;
 	UPROPERTY(Transient, VisibleInstanceOnly, Category = "State") float SlideAlpha = 0.f;
 	UPROPERTY(Transient, VisibleInstanceOnly, Category = "State") bool bDragMode = false;
-	bool bOrbiting = false;  // left drag: the ground under the cursor follows it
-	bool bTurning = false;   // right, middle or Ctrl+left drag: heading and tilt
+
+	/** The gesture in progress (button down until up). */
+	TSharedPtr<FGeoPointerTool> ActiveTool;
 	FKey PressButton;
-	/** Live size label while drawing a rectangle. */
+
+	/** The rectangle being drawn, and its live size label. */
+	bool bDrawingRect = false;
+	FVector2D RectFromPx = FVector2D::ZeroVector;
+	FVector2D RectToPx = FVector2D::ZeroVector;
 	FText RectSizeText;
 	bool bRectSizeOk = true;
-	bool bDrawingRect = false;
+
 	bool bSuppressNameEvent = false;
-	FVector2D PressPx = FVector2D::ZeroVector;
-	FVector2D LastPx = FVector2D::ZeroVector;
 	double ToastUntil = 0.0;
 	EConfirm Confirm = EConfirm::None;
-	/** Set when the open item was deleted on another PC: the panel says so and its buttons are off. */
-	UPROPERTY(Transient, VisibleInstanceOnly, Category = "State") FString RemovedKey;
-	FString Today;
-	FString Author;
 };
