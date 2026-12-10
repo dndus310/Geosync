@@ -12,7 +12,6 @@
 
 namespace
 {
-	const TCHAR* const QuitCommand = TEXT("quit");
 	const TCHAR* const HighResShotCommand = TEXT("HighResShot");
 	constexpr double FullTurnDeg = 360.0;
 
@@ -86,7 +85,7 @@ namespace
 			{
 				bDone = true;
 				UE_LOG(LogGeoSync, Display, TEXT("Bot: host leaves the lobby with %d players"), Context.PlayersInLobby);
-				Context.Controller.ConsoleCommand(QuitCommand);
+				Context.Controller.ConsoleCommand(GeoConsoleCommands::Quit);
 			}
 		}
 

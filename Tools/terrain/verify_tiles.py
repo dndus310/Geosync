@@ -92,14 +92,15 @@ class IndependentFrame:
 def geoid_source(info):
     """N (m) for arrays of lon/lat as bake.json describes it: a raster, a constant, or none."""
     gsrc = info["sources"]["geoid"]
-    geoid = tc.RasterSampler(gsrc) if os.path.exists(gsrc) else None
     const_n = float(gsrc.split()[1]) if gsrc.startswith("constant") else 0.0
+    is_file = not gsrc.startswith("constant") and gsrc != "none"
+    geoid = tc.RasterSampler(tc.source_path(gsrc)) if is_file and os.path.exists(tc.source_path(gsrc)) else None
     return lambda lon, lat: geoid.sample(lon, lat) if geoid else np.full_like(np.asarray(lon), const_n)
 
 
 def check_leaves(leaves, tiles_dir, info, Z, ind):
     """T-1 and T-2. Returns (worst DEM difference m, worst grid difference cm, vertices checked)."""
-    dem = tc.RasterSampler(info["sources"]["dem"])
+    dem = tc.RasterSampler(tc.source_path(info["sources"]["dem"]))
     geoid_at = geoid_source(info)
     worst_dem, worst_grid, count = 0.0, 0.0, 0
     sp = info["grid"]["spacing_cm"]

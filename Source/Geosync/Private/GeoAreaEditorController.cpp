@@ -25,7 +25,6 @@ namespace
 	const FName GlobeName(TEXT("Globe_Ellipsoid"));
 	/** Travel option that tells the terrain editor level which area to open: ?areaid=<id>. */
 	const TCHAR* const AreaIdTravelOption = TEXT("areaid");
-	const TCHAR* const QuitCommand = TEXT("quit");
 }
 
 // ---------------------------------------------------------------- game mode
@@ -142,7 +141,7 @@ void AGeoAreaEditorController::BuildScreen()
 		{
 			if (AGeoAreaEditorController* Self = WeakThis.Get())
 			{
-				Self->ConsoleCommand(QuitCommand);
+				Self->ConsoleCommand(GeoConsoleCommands::Quit);
 			}
 		});
 	}

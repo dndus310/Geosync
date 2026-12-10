@@ -68,6 +68,22 @@ E2 = F * (2.0 - F)
 ECEF_TO_GEODETIC_ITERATIONS = 5
 
 
+def stored_path(path):
+    """A file path as bake.json keeps it: relative to the project (forward slashes) when the file is inside it,
+    so the project folder can be moved or renamed; absolute otherwise."""
+    full = os.path.abspath(path)
+    try:
+        rel = os.path.relpath(full, PROJECT_DIR)
+    except ValueError:   # another drive
+        return full
+    return full if rel.startswith("..") else rel.replace("\\", "/")
+
+
+def source_path(stored):
+    """The file a path kept by stored_path names: a relative one is under the project."""
+    return stored if os.path.isabs(stored) else os.path.join(PROJECT_DIR, stored)
+
+
 def read_settings():
     sec = gp.read_settings_section(GAME_INI)
     lat, lon, h = gp.read_origin(sec)

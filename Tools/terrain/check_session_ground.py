@@ -186,7 +186,7 @@ def check(rows, info, Z, settings):
     lat, lon, h = independent_geodetic(ue, settings)
     elev = np.array([r["elev_now"] for r in rows])
     d_elev = elev - (h - settings["geoid_m"])
-    H_dem = tc.RasterSampler(info["sources"]["dem"]).sample(lon, lat)
+    H_dem = tc.RasterSampler(tc.source_path(info["sources"]["dem"])).sample(lon, lat)
     mismatched, at_line = mgrs_differences(rows, lat, lon)
 
     result = {

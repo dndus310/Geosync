@@ -5,6 +5,7 @@
 #include "GeoAreaItemWidgets.generated.h"
 
 class UButton;
+class UGeoAreaEditorModel;
 class UTextBlock;
 
 /**
@@ -30,6 +31,9 @@ namespace GeoAreaWidgets
 	 * colour, so the background tint (a multiply) cannot lighten a dark fill: the brushes themselves get the colour.
 	 */
 	GEOSYNC_API void PaintButton(UButton* Button, const FColor& Color);
+
+	/** How the list row and the marker of one area look now (its shown name, draft or not, selected or not). */
+	GEOSYNC_API FGeoAreaLook LookOf(const UGeoAreaEditorModel& Model, const FString& Key);
 }
 
 /** One row of the left list. */

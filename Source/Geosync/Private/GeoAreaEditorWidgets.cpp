@@ -32,12 +32,6 @@ namespace
 		Options.MinimumFractionalDigits = Options.MaximumFractionalDigits = Decimals;
 		return FText::AsNumber(Value, &Options);
 	}
-
-	FGeoAreaLook LookOf(const UGeoAreaEditorModel& Model, const FString& Key)
-	{
-		const FGeoTrainingArea* Area = Model.Find(Key);
-		return FGeoAreaLook{Model.ShownName(Key), Area && Area->bDraft, Key == Model.GetSelectedKey()};
-	}
 }
 
 UWidget* UGeoAreaEditorWidget::Shell(UWidget* Widget) const
@@ -212,7 +206,7 @@ void UGeoAreaEditorWidget::RefreshRow(const FString& Key)
 {
 	if (TObjectPtr<UGeoAreaListItemWidget>* Row = Rows.Find(Key))
 	{
-		(*Row)->Show(LookOf(*GetModel(), Key));
+		(*Row)->Show(GeoAreaWidgets::LookOf(*GetModel(), Key));
 	}
 }
 

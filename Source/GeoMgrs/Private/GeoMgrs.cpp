@@ -266,7 +266,7 @@ bool FGeoMgrsFix::Make(const FGeoFrame& Frame, const FVector& UnrealCm, double G
 	Out.bNorth = Utm.bNorth;
 	Out.EastingM = static_cast<int32>(FMath::FloorToDouble(Utm.EastingM));
 	Out.NorthingM = static_cast<int32>(FMath::FloorToDouble(Utm.NorthingM));
-	Out.ElevationDm = FMath::Clamp(static_cast<int32>(FMath::RoundToDouble((Llh.Z - GeoidUndulationM) * 10.0)), -32768, 32767);
+	Out.ElevationDm = FMath::Clamp(static_cast<int32>(FMath::RoundToDouble((Llh.Z - GeoidUndulationM) * FGeoMgrsFix::ElevationUnitsPerMetre)), -32768, 32767);
 	Out.ServerTimeMs = InServerTimeMs;
 	return true;
 }

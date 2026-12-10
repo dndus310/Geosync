@@ -12,12 +12,6 @@ namespace
 	/** The bubble's tip (bottom centre) sits on the point. */
 	const FVector2D TipAlignment(0.5, 1.0);
 	const TCHAR* const NoMarker = TEXT("-");
-
-	FGeoAreaLook LookOf(const UGeoAreaEditorModel& Model, const FString& Key)
-	{
-		const FGeoTrainingArea* Area = Model.Find(Key);
-		return FGeoAreaLook{Model.ShownName(Key), Area && Area->bDraft, Key == Model.GetSelectedKey()};
-	}
 }
 
 void UGeoAreaMarkerLayer::Init(UUserWidget* InOwner, UCanvasPanel* InCanvas, TSubclassOf<UGeoAreaMarkerWidget> InMarkerClass, FOnGeoAreaPicked InOnPicked)
@@ -44,7 +38,7 @@ void UGeoAreaMarkerLayer::Refresh(const UGeoAreaEditorModel& Model, const FStrin
 {
 	if (const TObjectPtr<UGeoAreaMarkerWidget>* Marker = Markers.Find(Key))
 	{
-		(*Marker)->Show(LookOf(Model, Key));
+		(*Marker)->Show(GeoAreaWidgets::LookOf(Model, Key));
 	}
 }
 
@@ -52,7 +46,7 @@ void UGeoAreaMarkerLayer::RefreshAll(const UGeoAreaEditorModel& Model)
 {
 	for (const auto& Pair : Markers)
 	{
-		Pair.Value->Show(LookOf(Model, Pair.Key));
+		Pair.Value->Show(GeoAreaWidgets::LookOf(Model, Pair.Key));
 	}
 }
 
@@ -65,7 +59,7 @@ UGeoAreaMarkerWidget* UGeoAreaMarkerLayer::Make(const UGeoAreaEditorModel& Model
 	CanvasSlot->SetAnchors(FAnchors(0.f, 0.f));
 	CanvasSlot->SetAlignment(TipAlignment);
 	Markers.Add(Key, Marker);
-	Marker->Show(LookOf(Model, Key));
+	Marker->Show(GeoAreaWidgets::LookOf(Model, Key));
 	return Marker;
 }
 

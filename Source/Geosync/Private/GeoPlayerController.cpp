@@ -14,11 +14,6 @@
 #include "GeoWorldGameMode.h"
 #include "Kismet/GameplayStatics.h"
 
-namespace
-{
-	constexpr double DmPerM = 10.0;
-}
-
 AGeoPlayerController::AGeoPlayerController()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -110,7 +105,7 @@ void AGeoPlayerController::GeoWhere()
 {
 	const AGeoPlayerState* GPS = GetPlayerState<AGeoPlayerState>();
 	const FString Text = GPS && GPS->GetMgrs().bValid
-		? FString::Printf(TEXT("MGRS %s, elevation %.1f m (server t=%d ms)"), *GPS->GetMgrs().ToDisplayString(GeoMgrsLog::Digits), GPS->GetMgrs().ElevationDm / DmPerM, GPS->GetMgrs().ServerTimeMs)
+		? FString::Printf(TEXT("MGRS %s, elevation %.1f m (server t=%d ms)"), *GPS->GetMgrs().ToDisplayString(GeoMgrsLog::Digits), GPS->GetMgrs().GetElevationM(), GPS->GetMgrs().ServerTimeMs)
 		: FString(TEXT("no MGRS yet"));
 	ClientMessage(Text);
 	UE_LOG(LogGeoSync, Display, TEXT("%s"), *Text);

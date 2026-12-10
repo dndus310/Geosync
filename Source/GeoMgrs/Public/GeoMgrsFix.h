@@ -36,6 +36,12 @@ struct GEOMGRS_API FGeoMgrsFix
 	UPROPERTY(BlueprintReadOnly, Category = "MGRS")
 	int32 ElevationDm = 0;
 
+	/** ElevationDm is in this many units per metre. */
+	static constexpr double ElevationUnitsPerMetre = 10.0;
+
+	/** Elevation above the geoid in metres. */
+	double GetElevationM() const { return ElevationDm / ElevationUnitsPerMetre; }
+
 	/** Server time when this fix was computed, ms since the server world started. */
 	UPROPERTY(BlueprintReadOnly, Category = "MGRS")
 	int32 ServerTimeMs = 0;

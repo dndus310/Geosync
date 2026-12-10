@@ -64,3 +64,9 @@ private:
 		return FString::Printf(TEXT("-%s="), Name);
 	}
 };
+
+/** Engine console commands the game issues itself. */
+namespace GeoConsoleCommands
+{
+	inline const TCHAR* const Quit = TEXT("quit");
+}

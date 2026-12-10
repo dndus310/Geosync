@@ -4,6 +4,7 @@
 #include "Components/Button.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
+#include "GeoAreaEditorModel.h"
 #include "GeoAreaEditorSettings.h"
 
 #define LOCTEXT_NAMESPACE "GeoAreaEditor"
@@ -16,6 +17,12 @@ namespace
 	{
 		return FLinearColor(FMath::Min(Color.R * Scale, 1.f), FMath::Min(Color.G * Scale, 1.f), FMath::Min(Color.B * Scale, 1.f), Color.A);
 	}
+}
+
+FGeoAreaLook GeoAreaWidgets::LookOf(const UGeoAreaEditorModel& Model, const FString& Key)
+{
+	const FGeoTrainingArea* Area = Model.Find(Key);
+	return FGeoAreaLook{Model.ShownName(Key), Area && Area->bDraft, Key == Model.GetSelectedKey()};
 }
 
 void GeoAreaWidgets::PaintButton(UButton* Button, const FColor& Color)

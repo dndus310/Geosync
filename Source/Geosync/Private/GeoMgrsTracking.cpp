@@ -18,8 +18,6 @@
 
 namespace
 {
-	constexpr double DmPerM = 10.0;
-
 	void AppendLines(const FString& Lines, const FString& Path)
 	{
 		FFileHelper::SaveStringToFile(Lines, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
@@ -99,7 +97,7 @@ void FGeoMgrsServerLog::Append(const AGameStateBase* GameState, const FGeoFrame&
 		const int32 bAir = Character && Character->GetCharacterMovement() && Character->GetCharacterMovement()->IsFalling() ? 1 : 0;
 		Lines += FString::Printf(TEXT("{\"now\":%d,\"id\":%d,\"name\":\"%s\",\"t\":%d,\"mgrs\":\"%s\",\"elev_m\":%.1f,\"mgrs_now\":\"%s\",\"elev_now\":%.1f,\"air\":%d,\"ue\":[%.1f,%.1f,%.1f]}\n"),
 			NowMs, GPS->GetPlayerId(), *GPS->GetPlayerName().ReplaceCharWithEscapedChar(), Fix.ServerTimeMs, *Fix.ToMgrsString(GeoMgrsLog::Digits),
-			Fix.ElevationDm / DmPerM, *Now.ToMgrsString(GeoMgrsLog::Digits), Now.ElevationDm / DmPerM, bAir, Feet.X, Feet.Y, Feet.Z);
+			Fix.GetElevationM(), *Now.ToMgrsString(GeoMgrsLog::Digits), Now.GetElevationM(), bAir, Feet.X, Feet.Y, Feet.Z);
 	}
 	if (!Lines.IsEmpty())
 	{

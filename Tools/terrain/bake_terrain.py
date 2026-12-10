@@ -151,12 +151,12 @@ def bake_info(args, settings, dem, surface: Surface, heightmap: Heightmap) -> di
             "quantization_max_error_cm": heightmap.quantization_max_error_cm,
         },
         "sources": {
-            "dem": os.path.abspath(args.dem),
+            "dem": tc.stored_path(args.dem),
             "dem_heights": "ellipsoidal" if args.dem_ellipsoidal else "orthometric (above geoid)",
             "dem_resolution": list(dem.res),
             "dem_crs": dem.crs.to_string(),
             "geoid": ("constant %.3f m" % args.geoid_const) if args.geoid_const is not None else
-                     ("none" if args.dem_ellipsoidal else os.path.abspath(args.geoid)),
+                     ("none" if args.dem_ellipsoidal else tc.stored_path(args.geoid)),
         },
         "stats": {
             "z_cm_min": float(Z.min()), "z_cm_max": float(Z.max()), "z_cm_at_origin": float(Z[o_idx, o_idx]),
